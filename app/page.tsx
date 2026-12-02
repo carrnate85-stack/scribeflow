@@ -972,31 +972,26 @@ function applyVocabularyCorrections(
     }, text);
 }
 
-function calculateAgeFromDateOfBirth(dateOfBirth: string | undefined) {
-  if (!dateOfBirth) return undefined;
-  const match = dateOfBirth.match(
-    /^(\d{1,2})[/. -](\d{1,2})[/. -](\d{2}|\d{4})$/,
-  );
+function readIntakeBirthDate(text: string) {
+  const match = text.match(/\b(?:date\s+of\s+birth|dob)\s*:\s*(?:(\d{4})-(\d{1,2})-(\d{1,2})|(\d{1,2})[/. -](\d{1,2})[/. -](\d{4}|\d{2}))\b/i);
   if (!match) return undefined;
+  let year = Number(match[1] || match[6]);
+  const month = Number(match[2] || match[4]);
+  const day = Number(match[3] || match[5]);
+  if (!match[1] && match[6].length === 2) {
+    year += year <= new Date().getFullYear() % 100 ? 2000 : 1900;
+  }
+  const date = new Date(year, month - 1, day);
+  if (date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day) return date;
+  return undefined;
+}
 
+function calculateAgeFromDateOfBirth(date: Date | undefined) {
+  if (!date) return undefined;
   const today = new Date();
-  const month = Number(match[1]);
-  const day = Number(match[2]);
-  let year = Number(match[3]);
-  if (year < 100) {
-    const currentTwoDigitYear = today.getFullYear() % 100;
-    year += year <= currentTwoDigitYear ? 2000 : 1900;
-  }
-
-  const parsedDate = new Date(year, month - 1, day);
-  if (
-    parsedDate.getFullYear() !== year ||
-    parsedDate.getMonth() !== month - 1 ||
-    parsedDate.getDate() !== day
-  ) {
-    return undefined;
-  }
-
+  const year = date.getFullYear();
+  const month = date.getMonth() + 1;
+  const day = date.getDate();
   let age = today.getFullYear() - year;
   const birthdayHasPassed =
     today.getMonth() > month - 1 ||
@@ -1222,20 +1217,18 @@ function extractHstSummary(text: string) {
       "(?:oxygen\\s+desat(?:uration)?s?|desat(?:uration)?s?|criterion|criteria|rule|scoring|AASM\\s*[\\w.-]+|CMS)";
     const afterLabelPattern = new RegExp(
       `\\b(?:overall\\s+|total\\s+)?(p?AHI|REI)\\s*(?:[-–—:]\\s*)?(?:\\(\\s*)?${percent}\\s*%\\s*(?:${descriptor}\\s*)*\\)?(?:\\s*\\([^)]*\\))?\\s*[:=-]?\\s*(\\d+(?:\\.\\d+)?)\\b`,
-      "i",
+      "gi",
     );
-    const afterLabelMatch = normalizedText.match(afterLabelPattern);
-    if (afterLabelMatch?.[1] && afterLabelMatch[2]) {
-      return { label: afterLabelMatch[1], value: afterLabelMatch[2] };
-    }
-
     const beforeLabelPattern = new RegExp(
       `(?:\\(\\s*)?\\b${percent}\\s*%\\s*(?:${descriptor}\\s*)*\\)?\\s*(?:[-–—:]\\s*)?(p?AHI|REI)\\s*[:=-]?\\s*(\\d+(?:\\.\\d+)?)\\b`,
-      "i",
+      "gi",
     );
-    const beforeLabelMatch = normalizedText.match(beforeLabelPattern);
-    if (beforeLabelMatch?.[1] && beforeLabelMatch[2]) {
-      return { label: beforeLabelMatch[1], value: beforeLabelMatch[2] };
+    for (const pattern of [afterLabelPattern, beforeLabelPattern]) {
+      for (const match of normalizedText.matchAll(pattern)) {
+        const prefix = normalizedText.slice(0, match.index);
+        if (/\bsupine\s*$/i.test(prefix) || /\bnonsupine\s*$/i.test(prefix)) continue;
+        return { label: match[1], value: match[2] };
+      }
     }
     return undefined;
   };
@@ -1249,9 +1242,10 @@ function extractHstSummary(text: string) {
   const respiratoryIndex = findIndex("p?AHI|REI");
   const ahi3Percent = findScoredIndex("3");
   const ahi4Percent = findScoredIndex("4");
-  const supineIndexMatch = normalizedText.match(
-    /\bSupine\s+(p?AHI|REI)\s*(?:\([^)]*\))?\s*[:=-]?\s*(\d+(?:\.\d+)?)\b/i,
+  const positionalIndices = normalizedText.matchAll(
+    /\b(non[\s‐‑–—-]*)?supine\s+(p?AHI|REI)\s*(?:\([^)]*\))?\s*[:=-]?\s*(\d+(?:\.\d+)?)\b/gi,
   );
+  const supineIndexMatch = Array.from(positionalIndices).find((match) => !match[1]);
   const rdi = findValue([
     /\b(?:Overall\s+|Total\s+)?RDI\s*(?:\([^)]*\))?\s*[:=-]?\s*(\d+(?:\.\d+)?)\b/i,
   ]);
@@ -1263,8 +1257,8 @@ function extractHstSummary(text: string) {
     /\b(?:SpO2|Oxygen Saturation|SaO2)\s+(?:Mean|Average|Avg\.?)\s*[:=-]?\s*(\d+(?:\.\d+)?\s*%?)/i,
   ]);
   const oxygenNadir = findValue([
-    /\b(?:SpO2|Oxygen Saturation|SaO2)?\s*(?:Nadir|Minimum|Min\.?)\s*(?:SpO2|Oxygen Saturation|SaO2)?\s*[:=-]?\s*(\d+(?:\.\d+)?\s*%?)/i,
-    /\bLowest\s+(?:SpO2|Oxygen Saturation|SaO2)\s*[:=-]?\s*(\d+(?:\.\d+)?\s*%?)/i,
+    /\b(?:SpO2|Oxygen Saturation|SaO2)\s*[:(]?\s*(?:Nadir|Lowest|Minimum|Min\.?)\s*\)?\s*[:=-]?\s*(\d+(?:\.\d+)?\s*%?)/i,
+    /\b(?:Nadir|Lowest|Minimum|Min\.?)\s+(?:SpO2|Oxygen Saturation|SaO2)\s*[:=-]?\s*(\d+(?:\.\d+)?\s*%?)/i,
   ]);
   const timeAtOrBelow88 = findValue([
     /\b(?:Time\s+)?(?:(?:at|below|under)\s*(?:<=?\s*)?|<=?\s*|≤\s*)88\s*%\s*[:=-]?\s*(\d+(?:\.\d+)?\s*(?:hours?|hrs?|minutes?|mins?|seconds?|secs?))/i,
@@ -1321,7 +1315,7 @@ function extractHstSummary(text: string) {
       ? `${respiratoryIndex.label.toUpperCase()} ${respiratoryIndex.value} events/hour`
       : null,
     supineIndexMatch
-      ? `supine ${supineIndexMatch[1].toUpperCase()} ${supineIndexMatch[2]} events/hour`
+      ? `supine ${supineIndexMatch[2].toUpperCase()} ${supineIndexMatch[3]} events/hour`
       : null,
     rdi ? `RDI ${rdi} events/hour` : null,
     odi ? `ODI ${odi} events/hour` : null,
@@ -1340,7 +1334,7 @@ function extractHstSummary(text: string) {
   return lines.join("\n");
 }
 
-function extractPdfMeasurements(text: string): PdfMeasurements {
+function extractPdfMeasurements(text: string, dateOfBirth?: Date): PdfMeasurements {
   const normalizedText = text.replace(/\u00a0/g, " ").replace(/\s+/g, " ");
   const sectionText = text
     .replace(/\u00a0/g, " ")
@@ -1402,10 +1396,6 @@ function extractPdfMeasurements(text: string): PdfMeasurements {
   const essSection = findSection(
     /Epworth Sleep Score:\s*([\s\S]*?)\s*Weight Health:/i,
   );
-  const dateOfBirth = findValue([
-    /\bDate of Birth\s*:\s*(\d{1,2}[/. -]\d{1,2}[/. -](?:\d{2}|\d{4}))\b/i,
-    /\bDOB\s*:\s*(\d{1,2}[/. -]\d{1,2}[/. -](?:\d{2}|\d{4}))\b/i,
-  ]);
   const gender = findValue([
     /\bGender\s*:\s*(Female|Male|Non[- ]?binary|Woman|Man|Other|Unknown|Prefer not to (?:answer|say)|Declined|[MFX])\b/i,
     /\bPatient Sex\s*:\s*(Female|Male|Other|Unknown|[MFX])\b/i,
@@ -1660,6 +1650,10 @@ export default function Home({ parseFollowUp }: { parseFollowUp?: FollowUpParser
   const [isFramed] = useState(() => webEdition && detectWindowFraming());
   const [noteHtml, setNoteHtml] = useState("");
   const [noteCopied, setNoteCopied] = useState(true);
+  const intakeIdentity = useRef<{ birthTime?: number; suffix?: string }>({});
+  const noteRevision = useRef(0);
+  const pdfRequest = useRef(0);
+  const fileInputRequest = useRef({ intake: 0, cpap: 0 });
   const [activePanel, setActivePanel] = useState<
     "quicktext" | "templates" | "vocabulary"
   >("templates");
@@ -2090,16 +2084,15 @@ export default function Home({ parseFollowUp }: { parseFollowUp?: FollowUpParser
           `https://mantledb.sh/v2/${webSharedLibraryNamespace}/${path}?refresh=${currentTimestamp()}`,
           { cache: "no-store" },
         );
-        if (!response.ok) return null;
+        if (!response.ok) throw new Error("A listed library device could not be read");
         const record = parseWebLibraryDeviceRecordForApp(await response.text());
-        return record && path === webSharedLibraryDevicePath(record.deviceId)
-          ? record
-          : null;
+        if (!record || path !== webSharedLibraryDevicePath(record.deviceId)) {
+          throw new Error("A listed library device returned an invalid record");
+        }
+        return record;
       }),
     );
-    return records.filter(
-      (record): record is WebLibraryDeviceRecord => Boolean(record),
-    );
+    return records;
   }, []);
 
   const fetchWebSharedCanonical = useCallback(async () => {
@@ -2227,6 +2220,7 @@ export default function Home({ parseFollowUp }: { parseFollowUp?: FollowUpParser
   const syncEditorState = useCallback(() => {
     const editor = noteRef.current;
     if (!editor) return;
+    noteRevision.current += 1;
     setNote(editor.innerText.replace(/\u00a0/g, " "));
     setNoteHtml(sanitizeTemplateHtml(editor.innerHTML));
     setNoteCopied(false);
@@ -2407,6 +2401,7 @@ export default function Home({ parseFollowUp }: { parseFollowUp?: FollowUpParser
   );
 
   const setEditorText = useCallback((content: string, contentHtml?: string) => {
+    noteRevision.current += 1;
     const html = sanitizeTemplateHtml(contentHtml || plainTextToHtml(content));
     setNote(content);
     setNoteHtml(html);
@@ -2486,8 +2481,11 @@ export default function Home({ parseFollowUp }: { parseFollowUp?: FollowUpParser
     input: HTMLInputElement | null,
     fileHandle: LocalPdfFileHandle | null,
     deleteOriginalAfterScan: boolean,
-    importKind: "intake" | "cpap" = "intake",
+    importKind: "intake" | "cpap",
+    request: number,
   ) {
+    const isCurrent = () => request === pdfRequest.current;
+    if (!isCurrent()) return;
     const isPapImport = importKind === "cpap";
     const updateImportStatus = isPapImport ? setPapPdfStatus : setPdfStatus;
     const clearInput = () => {
@@ -2525,6 +2523,7 @@ export default function Home({ parseFollowUp }: { parseFollowUp?: FollowUpParser
 
     try {
       pdfBytes = new Uint8Array(await file.arrayBuffer());
+      if (!isCurrent()) return;
       if (deleteOriginalAfterScan) {
         const digest = new Uint8Array(
           await crypto.subtle.digest("SHA-256", pdfBytes),
@@ -2561,10 +2560,12 @@ export default function Home({ parseFollowUp }: { parseFollowUp?: FollowUpParser
         page.cleanup();
       }
 
+      if (!isCurrent()) return;
       const extractedText = pageText.join(parseFollowUp ? "\n" : " ");
+      const dateOfBirth = isPapImport ? undefined : readIntakeBirthDate(extractedText);
       const measurements: PdfMeasurements = isPapImport
         ? { cpap: extractCpapSummary(extractedText) }
-        : extractPdfMeasurements(extractedText);
+        : extractPdfMeasurements(extractedText, dateOfBirth);
       if (parseFollowUp) {
         if (isPapImport && !measurements.cpap) delete measurements.cpap;
         Object.assign(measurements, parseFollowUp(extractedText, importKind));
@@ -2588,8 +2589,26 @@ export default function Home({ parseFollowUp }: { parseFollowUp?: FollowUpParser
         return;
       }
 
+      const suffix = measurements.name?.match(/\b(jr|sr|ii|iii|iv)\.?\s*(?:,|$)/i)?.[1].toLowerCase();
+      const birthTime = dateOfBirth?.getTime();
+      const known = intakeIdentity.current;
+      const differentBirthDate = known.birthTime !== undefined && birthTime !== undefined && known.birthTime !== birthTime;
+      const differentSuffix = known.suffix && suffix && known.suffix !== suffix;
+      const changingPatient = !isPapImport && pdfMeasurements !== null &&
+        (!pdfMeasurements.name || !measurements.name || !patientNamesMatch(pdfMeasurements.name, measurements.name) || differentBirthDate || differentSuffix);
+      if (changingPatient) {
+        if (!window.confirm("Start a new note for this intake? This clears the current note and its imported results.")) {
+          updateImportStatus("Intake cancelled. Current note kept.");
+          return;
+        }
+        resetEncounter();
+      }
+      if (!isPapImport) {
+        if (birthTime !== undefined) intakeIdentity.current.birthTime = birthTime;
+        if (suffix) intakeIdentity.current.suffix = suffix;
+      }
       setPdfMeasurements((current) => ({
-        ...(current || {}),
+        ...(changingPatient ? {} : current),
         ...measurements,
       }));
       const measurementLines = [
@@ -2633,6 +2652,7 @@ export default function Home({ parseFollowUp }: { parseFollowUp?: FollowUpParser
       updateImportStatus(successfulStatus);
       setToast(isPapImport ? successfulStatus : "PDF fields are ready");
     } catch {
+      if (!isCurrent()) return;
       updateImportStatus(
         isPapImport
           ? "This PAP report could not be read. The file was not retained."
@@ -2659,7 +2679,7 @@ export default function Home({ parseFollowUp }: { parseFollowUp?: FollowUpParser
       ]);
       const removeOriginal = fileHandle?.remove?.bind(fileHandle);
 
-      if (scanSucceeded && deleteOriginalAfterScan) {
+      if (scanSucceeded && deleteOriginalAfterScan && isCurrent()) {
         let originalDeleted = false;
         if (removeOriginal) {
           try {
@@ -2671,7 +2691,7 @@ export default function Home({ parseFollowUp }: { parseFollowUp?: FollowUpParser
           }
         }
 
-        if (!originalDeleted && pdfSha256) {
+        if (!originalDeleted && pdfSha256 && isCurrent()) {
           try {
             const response = await fetch(
               "http://127.0.0.1:3001/files/delete-uploaded-pdf",
@@ -2691,7 +2711,7 @@ export default function Home({ parseFollowUp }: { parseFollowUp?: FollowUpParser
           }
         }
 
-        if (originalDeleted) {
+        if (originalDeleted && isCurrent()) {
           updateImportStatus(
             `${successfulStatus}. Original PDF permanently deleted.`,
           );
@@ -2700,7 +2720,7 @@ export default function Home({ parseFollowUp }: { parseFollowUp?: FollowUpParser
               ? "PAP summary is ready; original PDF deleted"
               : "PDF fields are ready; original PDF deleted",
           );
-        } else {
+        } else if (isCurrent()) {
           updateImportStatus(
             `${successfulStatus}. Original PDF could not be deleted.`,
           );
@@ -2712,14 +2732,16 @@ export default function Home({ parseFollowUp }: { parseFollowUp?: FollowUpParser
         }
       }
       pdfSha256 = "";
-      setIsScanningPdf(false);
+      if (isCurrent()) setIsScanningPdf(false);
     }
   }
 
   async function choosePdf(importKind: "intake" | "cpap" = "intake") {
+    const request = ++pdfRequest.current;
     const deleteAfterScan = deletePdfAfterScan;
     const picker = (window as PdfPickerWindow).showOpenFilePicker;
     if (!picker) {
+      fileInputRequest.current[importKind] = request;
       if (importKind === "cpap") {
         papPdfInputRef.current?.click();
       } else {
@@ -2763,8 +2785,10 @@ export default function Home({ parseFollowUp }: { parseFollowUp?: FollowUpParser
         removableFileHandle,
         deleteAfterScan,
         importKind,
+        request,
       );
     } catch (error) {
+      if (request !== pdfRequest.current) return;
       if (error instanceof DOMException && error.name === "AbortError") return;
       setToast(
         importKind === "cpap"
@@ -2778,14 +2802,14 @@ export default function Home({ parseFollowUp }: { parseFollowUp?: FollowUpParser
     const input = event.currentTarget;
     const file = input.files?.[0];
     if (!file) return;
-    await processPdfFile(file, input, null, deletePdfAfterScan);
+    await processPdfFile(file, input, null, deletePdfAfterScan, "intake", fileInputRequest.current.intake);
   }
 
   async function handlePapPdfUpload(event: ChangeEvent<HTMLInputElement>) {
     const input = event.currentTarget;
     const file = input.files?.[0];
     if (!file) return;
-    await processPdfFile(file, input, null, deletePdfAfterScan, "cpap");
+    await processPdfFile(file, input, null, deletePdfAfterScan, "cpap", fileInputRequest.current.cpap);
   }
 
   const refreshMicrophones = useCallback(async () => {
@@ -3327,8 +3351,10 @@ export default function Home({ parseFollowUp }: { parseFollowUp?: FollowUpParser
           let deviceRecords: WebLibraryDeviceRecord[] | null = null;
           try {
             deviceRecords = await fetchWebLibraryDeviceRecords();
-          } catch {
-            deviceRecords = null;
+          } catch (error) {
+            // Once a complete device snapshot is cached, an older compatibility
+            // record must not replace it during a temporary device outage.
+            if (webLibraryDeviceRecordRef.current) throw error;
           }
           let canonicalState: {
             payload: WebSharedLibraryPayload;
@@ -5850,7 +5876,9 @@ export default function Home({ parseFollowUp }: { parseFollowUp?: FollowUpParser
       return;
     }
 
-    if (editingTemplate) {
+    const deletedWhileEditing = editingTemplate && !templates.some((template) => template.id === editingTemplate.id);
+    if (deletedWhileEditing && !window.confirm("This template was deleted while you were editing. Save your edits as a new template?")) return;
+    if (editingTemplate && !deletedWhileEditing) {
       saveTemplates(
         templates.map((template) =>
           template.id === editingTemplate.id
@@ -5899,6 +5927,7 @@ export default function Home({ parseFollowUp }: { parseFollowUp?: FollowUpParser
   }
 
   async function copyNote() {
+    const revision = noteRevision.current;
     const safeNoteHtml = sanitizeTemplateHtml(
       noteHtml || plainTextToHtml(note),
     );
@@ -5918,8 +5947,14 @@ export default function Home({ parseFollowUp }: { parseFollowUp?: FollowUpParser
         await navigator.clipboard.writeText(note);
       }
     } catch {
-      await navigator.clipboard.writeText(note);
+      try {
+        await navigator.clipboard.writeText(note);
+      } catch {
+        setToast("Clipboard unavailable. Select and copy the note manually.");
+        return;
+      }
     }
+    if (revision !== noteRevision.current) return;
     setNoteCopied(true);
     setToast("Note copied to clipboard");
   }
@@ -5931,6 +5966,13 @@ export default function Home({ parseFollowUp }: { parseFollowUp?: FollowUpParser
     if (note.trim() && !window.confirm(warning)) {
       return;
     }
+    pdfRequest.current += 1;
+    setIsScanningPdf(false);
+    resetEncounter();
+  }
+
+  function resetEncounter() {
+    intakeIdentity.current = {};
     stopRecording();
     whisperSessionRef.current += 1;
     setEditorText("");

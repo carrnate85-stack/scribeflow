@@ -19,7 +19,11 @@ function intakeSectionPattern(heading: string, endLabels: string, preamble = "")
     String.raw`(?=\n[ \t]*(?:${endLabels})[ \t]*(?::|\r?\n|$)|\s+(?:${endLabels})[ \t]*:|$)`, "i",
   );
 }
-const allergySection = intakeSectionPattern("(?:(?:Medication|Drug) )?Allergies", intakeHistoryEndLabels,
+const unrelatedAllergyHeadings = [
+  "Immuni[sz]ations?(?: (?:history|record|administered))?", "Vaccinations?(?: history)?", "Vaccines?(?: administered)?",
+  "(?:Active )?Problem List", "Diagnos(?:is|es)", "Procedures?", "Encounters?", "Laboratory Results", "Health Maintenance",
+].join("|");
+const allergySection = intakeSectionPattern("(?:(?:Medication|Drug) )?Allergies", [intakeHistoryEndLabels, unrelatedAllergyHeadings].join("|"),
   String.raw`(?:\s*The patient is allergic to the following medications[ \t]*:)?`);
 // The form can put marital status and a second social-history question inside the same section.
 const socialSection = intakeSectionPattern(socialHeading, intakeSectionLabels);

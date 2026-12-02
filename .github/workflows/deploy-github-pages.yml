@@ -49,6 +49,11 @@ jobs:
       - name: Reject high or critical production vulnerabilities
         run: pnpm audit:prod
 
+      - name: Test encounter, parser, and library workflows in Chromium
+        run: |
+          pnpm exec playwright install --with-deps chromium
+          pnpm run test:web:browser
+
       - name: Upload website
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5
         with:
