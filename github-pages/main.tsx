@@ -1,5 +1,6 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { parseContextSheet } from "./context-sheet";
 import { parseFollowUp } from "./follow-up";
 import Home from "../app/page";
 import "../app/globals.css";
@@ -12,6 +13,6 @@ if (!root) {
 
 createRoot(root).render(
   <StrictMode>
-    <Home parseFollowUp={parseFollowUp} />
+    <Home parseFollowUp={parseFollowUp} parseContextSheet={parseContextSheet} />
   </StrictMode>,
 );

@@ -62,3 +62,61 @@ test("follow-up forms keep the sleep questionnaire, Epworth and PLATO scores sep
     await server.close();
   }
 });
+
+test("a pasted context sheet fills every dot phrase without one section leaking into another", async () => {
+  const { source } = await readWebEditionBuild();
+  assert.match(source, /Paste context sheet/);
+  assert.match(source, /Import context sheet/);
+  const { createServer } = await import("vite");
+  const server = await createServer({ configFile: false, server: { middlewareMode: true }, appType: "custom" });
+  try {
+    const { parseContextSheet, contextFields } = await server.ssrLoadModule("/github-pages/context-sheet.ts");
+    // Synthetic patient in the layout the practice system generates.
+    const sheet = [
+      "## Demographics", "**Name:** Robin Example", "**DOB:** 1980-01-02", "**Gender:** Female", "**State:** NY", "",
+      "## Active Diagnoses", "- Snoring (R06.83)", "",
+      "## Onboarding Forms", "**Visit Goals:**", "- Feeling tired / low energy", "Unit: Imperial",
+      "**Height:**", "Feet: 5", "Inches: 3", "Cm: N/A", "**Weight:**", "Pounds: 200", "Kg: N/A",
+      "**Recent Symptoms:**", "- Cough", "Bothered By Weight: Very often", "Allergic To Medications: Yes",
+      "**Medication Allergies:**", "- Name: Example allergen", "Has Primary Care Provider: Yes",
+      "**Primary Care Provider:**", "Provider Name: Jordan Sample", "Credentials: N/A", "Practicing City: Springfield",
+      "Has Pace Maker: No", "**General Medical Problems:**", "- Name: Lungs", "Description: Asthma",
+      "**Specific Medical Problems:**", "- Name: Tonsils", "Description: Tonsillectomy 1994", "Type: Surgical",
+      "**Family Medical Conditions:**", "N/A", "Marital Status: Single", "**Sleep Behaviors:**", "- Snoring",
+      "Average Hours Slept: 4", "**Is On PAP:**", "Response: No", "Description: N/A",
+      "**Epworth Sleepiness Scale:**", "Reading: Slight", "Passenger: High", "Epworth Score: 4",
+      "**Plato Daytime:**", "Tired: Always", "Plato Score: 27", "**Active Medications:**", "N/A", "",
+      "## Active Orders", "- HST: HST — Pending",
+    ].join("\n");
+    const { fields, sections, missing, birthTime } = parseContextSheet(sheet);
+    assert.equal(birthTime, new Date(1980, 0, 2).getTime());
+    assert.match(fields.age, /^\d+$/);
+    delete fields.age;
+    assert.deepEqual(fields, {
+      name: "Robin Example", gender: "female", height: "5 ft 3 in", weight: "200 lbs (90.7 kg)", bmi: "35.4",
+      demographics: "Name: Robin Example\nDOB: 1980-01-02\nGender: Female\nState: NY",
+      diagnoses: "Snoring (R06.83)", visitGoals: "Feeling tired / low energy", symptoms: "Cough",
+      additional: "Bothered by weight: Very often\nPacemaker: No", allergies: "Example allergen",
+      providers: "Primary care provider: Jordan Sample (Springfield)",
+      pastMedicalHistory: "Lungs: Asthma", pastSurgicalHistory: "Tonsils: Tonsillectomy 1994",
+      socialHistory: "Marital status: Single",
+      sleepQuestionnaire: "Sleep behaviors: Snoring\nAverage hours slept: 4\nOn PAP: No",
+      ess: "Reading: Slight (1)\nPassenger: High (3)\nTotal score: 4",
+      plato: "Daytime — Tired: Always\nPLATO score: 27", orders: "HST: HST — Pending",
+      // Sections the patient left empty say so. They never take a neighbouring section's text.
+      meds: "None reported", familyHistory: "None reported",
+    });
+    assert.deepEqual(missing, []);
+    // A section that is absent from the paste is named so its placeholder is not mistaken for an answer.
+    assert.deepEqual(parseContextSheet(sheet.replace("**Active Medications:**\nN/A\n", "")).missing, ["Medications"]);
+    for (const { field } of sections) {
+      assert.ok(contextFields.includes(field));
+      assert.ok(source.includes("." + field.toLowerCase()), `${field} needs a dot phrase`);
+    }
+    const plain = sheet.replace(/^#{1,6}\s+/gm, "").replace(/\*\*/g, "");
+    assert.deepEqual({ ...parseContextSheet(plain).fields, age: undefined }, { ...fields, age: undefined });
+    assert.throws(() => parseContextSheet("## Active Diagnoses\n- Snoring"), /Patient name not found/);
+  } finally {
+    await server.close();
+  }
+});

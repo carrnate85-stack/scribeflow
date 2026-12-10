@@ -8,6 +8,16 @@ OneDrive shared-library synchronization.
 PDF templates can use `.pastmedicalhistory` to insert the Past Medical History
 section extracted from an onboarding form.
 
+In ScribeFlow Web, **Paste context sheet** imports a patient context sheet as
+text. It names the patient and fills every matching dot phrase in the open
+note. Besides the intake fields, the sheet fills `.pastsurgicalhistory`,
+`.demographics`, `.diagnoses`, `.visitgoals`, `.symptoms`, `.plato`,
+`.providers`, `.orders`, `.previousnote`, and `.additional`. `.bmi` is
+calculated from height and weight when the sheet has no BMI. Answers ScribeFlow
+does not recognize go to `.additional`. Medications and family history marked
+N/A fill in as "None reported". Sections missing from the paste are named in
+the import message, and their dot phrases stay in the note.
+
 PAP compliance reports have a separate local upload control. The `.cpap` field
 inserts a concise summary of usage, machine settings, 95th-percentile pressure
 when present, 95th-percentile leak, and residual AHI. The original PAP PDF is

@@ -206,6 +206,17 @@ type PdfMeasurements = {
   ess?: string;
   familyHistory?: string;
   socialHistory?: string;
+  /** Filled from a pasted context sheet. */
+  pastSurgicalHistory?: string;
+  demographics?: string;
+  diagnoses?: string;
+  visitGoals?: string;
+  symptoms?: string;
+  plato?: string;
+  providers?: string;
+  orders?: string;
+  previousNote?: string;
+  additional?: string;
 };
 
 const pdfFieldTokens = [
@@ -224,7 +235,18 @@ const pdfFieldTokens = [
   ".ess",
   ".familyhistory",
   ".socialhistory",
+  ".pastsurgicalhistory",
+  ".demographics",
+  ".diagnoses",
+  ".visitgoals",
+  ".symptoms",
+  ".plato",
+  ".providers",
+  ".orders",
+  ".previousnote",
+  ".additional",
 ] as const;
+const contextSheetTokens = pdfFieldTokens.slice(pdfFieldTokens.indexOf(".pastsurgicalhistory"));
 
 type PdfFieldToken = (typeof pdfFieldTokens)[number];
 
@@ -1488,7 +1510,13 @@ function resolveMeasurementTokens(
       /\.allergies\b/gi,
       fieldValue(measurements.allergies, ".allergies"),
     )
-    .replace(/\.ess\b/gi, fieldValue(measurements.ess, ".ess"));
+    .replace(/\.ess\b/gi, fieldValue(measurements.ess, ".ess"))
+    .replace(/\.([a-z]+)\b/gi, (token, name: string) => {
+      const key = name.toLowerCase();
+      if (!contextSheetTokens.some((allowed) => allowed === "." + key)) return token;
+      const field = (Object.keys(measurements) as (keyof PdfMeasurements)[]).find((candidate) => candidate.toLowerCase() === key);
+      return fieldValue(field && measurements[field], token);
+    });
 }
 
 function formatDuration(totalSeconds: number) {
@@ -1645,7 +1673,9 @@ function collapseRepeatedWhisperPhrases(text: string) {
 
 type FollowUpParser = (text: string, kind: "intake" | "cpap") => Partial<PdfMeasurements>;
 
-export default function Home({ parseFollowUp }: { parseFollowUp?: FollowUpParser } = {}) {
+type ContextSheetParser = (text: string) => { fields: Partial<PdfMeasurements>; sections: unknown[]; missing: string[]; birthTime?: number };
+
+export default function Home({ parseFollowUp, parseContextSheet }: { parseFollowUp?: FollowUpParser; parseContextSheet?: ContextSheetParser } = {}) {
   const [note, setNote] = useState("");
   const [isFramed] = useState(() => webEdition && detectWindowFraming());
   const [noteHtml, setNoteHtml] = useState("");
@@ -1697,6 +1727,8 @@ export default function Home({ parseFollowUp }: { parseFollowUp?: FollowUpParser
   );
   const [showHstPaste, setShowHstPaste] = useState(false);
   const [hstPasteText, setHstPasteText] = useState("");
+  const [showContextPaste, setShowContextPaste] = useState(false);
+  const [contextPasteText, setContextPasteText] = useState("");
   const [deletePdfAfterScan, setDeletePdfAfterScan] = useState(!webEdition);
   const [isScanningPdf, setIsScanningPdf] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
@@ -2474,6 +2506,61 @@ export default function Home({ parseFollowUp }: { parseFollowUp?: FollowUpParser
     );
     setToast("HST summary is ready");
     closeHstPaste();
+  }
+
+  function closeContextPaste() {
+    setContextPasteText("");
+    setShowContextPaste(false);
+  }
+
+  function importContextSheet(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!parseContextSheet || isScanningPdf) return;
+    let parsed: ReturnType<ContextSheetParser>;
+    try {
+      parsed = parseContextSheet(contextPasteText);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "This context sheet could not be read";
+      setPdfStatus(message);
+      setToast(message);
+      return;
+    }
+    const measurements = parsed.fields;
+    // A context sheet names the patient, so it follows the intake rules for switching notes.
+    const suffix = measurements.name?.match(/\b(jr|sr|ii|iii|iv)\.?\s*(?:,|$)/i)?.[1].toLowerCase();
+    const known = intakeIdentity.current;
+    const differentBirthDate = known.birthTime !== undefined && parsed.birthTime !== undefined && known.birthTime !== parsed.birthTime;
+    const differentSuffix = Boolean(known.suffix && suffix && known.suffix !== suffix);
+    const changingPatient = pdfMeasurements !== null &&
+      (!pdfMeasurements.name || !measurements.name || !patientNamesMatch(pdfMeasurements.name, measurements.name) || differentBirthDate || differentSuffix);
+    if (changingPatient) {
+      if (!window.confirm("Start a new note for this context sheet? This clears the current note and its imported results.")) {
+        setPdfStatus("Context sheet cancelled. Current note kept.");
+        return;
+      }
+      pdfRequest.current += 1;
+      setIsScanningPdf(false);
+      resetEncounter();
+    }
+    if (parsed.birthTime !== undefined) intakeIdentity.current.birthTime = parsed.birthTime;
+    if (suffix) intakeIdentity.current.suffix = suffix;
+    setPdfMeasurements((current) => ({
+      ...(changingPatient ? {} : current),
+      ...measurements,
+    }));
+    const populated = populateMeasurementTokensInNote(measurements);
+    if (!populated) {
+      const lines = ([["Name", measurements.name], ["Age", measurements.age], ["Gender", measurements.gender], ["Height", measurements.height], ["Weight", measurements.weight], ["BMI", measurements.bmi]] as const)
+        .filter(([, value]) => value).map(([label, value]) => `${label}: ${value}`);
+      if (lines.length) {
+        const hasExistingNote = !changingPatient && Boolean(noteRef.current?.innerText.trim());
+        insertEditorText(`${hasExistingNote ? "\n\n" : ""}MEASUREMENTS FROM CONTEXT SHEET\n${lines.join("\n")}`);
+      }
+    }
+    const blank = parsed.missing.length ? `. Blank on this sheet: ${parsed.missing.join(", ")}` : "";
+    setPdfStatus(`Context sheet imported with ${parsed.sections.length} sections${blank}`);
+    setToast(`Context sheet imported${blank}`);
+    closeContextPaste();
   }
 
   async function processPdfFile(
@@ -5983,6 +6070,8 @@ export default function Home({ parseFollowUp }: { parseFollowUp?: FollowUpParser
     setHstStatus("Paste HST results to prepare .hst");
     setHstPasteText("");
     setShowHstPaste(false);
+    setContextPasteText("");
+    setShowContextPaste(false);
     setLastRecognizedPhrase("");
     setLearningHeard("");
     legacyPatientDataStorageKeys.forEach((key) =>
@@ -6265,6 +6354,7 @@ export default function Home({ parseFollowUp }: { parseFollowUp?: FollowUpParser
       showQuicktextForm ||
       showVocabularyForm ||
       showHstPaste ||
+      showContextPaste ||
       showSystemCheck ||
       showSyncDashboard ||
       whisperUpdateOpen;
@@ -6303,6 +6393,9 @@ export default function Home({ parseFollowUp }: { parseFollowUp?: FollowUpParser
         } else if (showHstPaste) {
           setHstPasteText("");
           setShowHstPaste(false);
+        } else if (showContextPaste) {
+          setContextPasteText("");
+          setShowContextPaste(false);
         }
         else if (showSystemCheck) setShowSystemCheck(false);
         else if (showSyncDashboard) setShowSyncDashboard(false);
@@ -6335,6 +6428,7 @@ export default function Home({ parseFollowUp }: { parseFollowUp?: FollowUpParser
       if (previouslyFocused?.isConnected) previouslyFocused.focus();
     };
   }, [
+    showContextPaste,
     showHstPaste,
     showQuicktextForm,
     showSyncDashboard,
@@ -6901,6 +6995,21 @@ export default function Home({ parseFollowUp }: { parseFollowUp?: FollowUpParser
               <span aria-hidden="true">HST</span>
               Paste HST
             </button>
+            {parseContextSheet && (
+              <button
+                className="pdf-import-button"
+                type="button"
+                title="Paste a patient context sheet to fill the note"
+                onClick={() => {
+                  setContextPasteText("");
+                  setShowContextPaste(true);
+                }}
+                disabled={isScanningPdf}
+              >
+                <span aria-hidden="true">CTX</span>
+                Paste context sheet
+              </button>
+            )}
             {!webEdition && (
               <label
                 className="pdf-delete-option"
@@ -7629,6 +7738,68 @@ export default function Home({ parseFollowUp }: { parseFollowUp?: FollowUpParser
               </div>
             </section>
           </div>
+        </div>
+      )}
+
+      {showContextPaste && (
+        <div className="modal-backdrop" role="presentation">
+          <form
+            className="modal-card hst-paste-modal"
+            onSubmit={importContextSheet}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="context-paste-title"
+          >
+            <div className="modal-heading">
+              <div>
+                <p className="eyebrow">Local context sheet import</p>
+                <h2 id="context-paste-title">Paste context sheet</h2>
+              </div>
+              <button
+                type="button"
+                className="close-button"
+                onClick={closeContextPaste}
+                aria-label="Close"
+              >
+                ×
+              </button>
+            </div>
+            <p className="hst-privacy-note">
+              Processed only in memory and never saved. Paste the whole sheet,
+              starting at Demographics. A sheet for a different patient starts
+              a new note.
+            </p>
+            <label>
+              Context sheet text
+              <textarea
+                value={contextPasteText}
+                onChange={(event) => setContextPasteText(event.target.value)}
+                placeholder="Paste the patient context sheet here..."
+                autoFocus
+                spellCheck={false}
+                autoCorrect="off"
+                autoCapitalize="off"
+                data-gramm="false"
+                data-gramm_editor="false"
+                data-enable-grammarly="false"
+                data-lt-active="false"
+                data-ms-editor="false"
+                required
+              />
+            </label>
+            <div className="modal-actions">
+              <button
+                className="button subtle"
+                type="button"
+                onClick={closeContextPaste}
+              >
+                Cancel
+              </button>
+              <button className="button primary" type="submit">
+                Import context sheet
+              </button>
+            </div>
+          </form>
         </div>
       )}
 
