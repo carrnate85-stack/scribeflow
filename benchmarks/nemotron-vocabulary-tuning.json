@@ -1,0 +1,256 @@
+{
+  "model": "nemotron-3.5-asr-streaming-0.6b.q8_0.gguf",
+  "phrases": [
+    "CPAP",
+    "BiPAP",
+    "AHI",
+    "modafinil",
+    "armodafinil",
+    "solriamfetol",
+    "pitolisant",
+    "sodium oxybate",
+    "polysomnography"
+  ],
+  "results": [
+    {
+      "clip": "MicrosoftDavidDesktop-pressure",
+      "boost": 0,
+      "text": "continue cpap at five over fifteen centimeters of water residual ahi is two point five"
+    },
+    {
+      "clip": "MicrosoftDavidDesktop-bilevel",
+      "boost": 0,
+      "text": "change by pap to sixteen over eight the patient denies shortness of breath and chest pain"
+    },
+    {
+      "clip": "MicrosoftDavidDesktop-dose",
+      "boost": 0,
+      "text": "take two point five milligrams nightly do not increase to twenty five milligrams"
+    },
+    {
+      "clip": "MicrosoftDavidDesktop-sleep",
+      "boost": 0,
+      "text": "obstructive sleep apnea with excessive daytime sleepiness continue modaphinal and review the polysonography results"
+    },
+    {
+      "clip": "MicrosoftDavidDesktop-metrics",
+      "boost": 0,
+      "text": "usage greater than four hours is ninety three percent mask leak is twelve point six liters per minute"
+    },
+    {
+      "clip": "MicrosoftDavidDesktop-commands",
+      "boost": 0,
+      "text": "assessment colon new line sleep apnea period new paragraph continue therapy comma follow up in six weeks period"
+    },
+    {
+      "clip": "MicrosoftZiraDesktop-pressure",
+      "boost": 0,
+      "text": "continue cpap at five over fifteen centimeters of water residual ahi is two point five"
+    },
+    {
+      "clip": "MicrosoftZiraDesktop-bilevel",
+      "boost": 0,
+      "text": "change by pap to sixteen over eight the patient denies shortness of breath and chest pain"
+    },
+    {
+      "clip": "MicrosoftZiraDesktop-dose",
+      "boost": 0,
+      "text": "take two point five milligrams nightly do not increase to twenty five milligrams"
+    },
+    {
+      "clip": "MicrosoftZiraDesktop-sleep",
+      "boost": 0,
+      "text": "obstructive sleep apnea with excessive daytime sleepiness continue modaphinal and review the polysonography results"
+    },
+    {
+      "clip": "MicrosoftZiraDesktop-metrics",
+      "boost": 0,
+      "text": "usage greater than four hours is ninety three percent mask leak is twelve point six liters per minute"
+    },
+    {
+      "clip": "MicrosoftZiraDesktop-commands",
+      "boost": 0,
+      "text": "assessment colon new line sleep apnea period new paragraph continue therapy follow up in six weeks period"
+    },
+    {
+      "clip": "MicrosoftDavidDesktop-pressure",
+      "boost": 2,
+      "text": "continue cpap at five over fifteen centimeters of water residual ahi is two point five"
+    },
+    {
+      "clip": "MicrosoftDavidDesktop-bilevel",
+      "boost": 2,
+      "text": "change by pap to sixteen over eight the patient denies shortness of breath and chest pain"
+    },
+    {
+      "clip": "MicrosoftDavidDesktop-dose",
+      "boost": 2,
+      "text": "take two point five milligrams nightly do not increase to twenty five milligrams"
+    },
+    {
+      "clip": "MicrosoftDavidDesktop-sleep",
+      "boost": 2,
+      "text": "obstructive sleep apnea with excessive daytime sleepiness continue modafinil and review the polysomnography results"
+    },
+    {
+      "clip": "MicrosoftDavidDesktop-metrics",
+      "boost": 2,
+      "text": "usage greater than four hours is ninety three percent mask leak is twelve point six litres per minute"
+    },
+    {
+      "clip": "MicrosoftDavidDesktop-commands",
+      "boost": 2,
+      "text": "assessment colon new line sleep apnea period new paragraph continue therapy comma follow up in six weeks period"
+    },
+    {
+      "clip": "MicrosoftZiraDesktop-pressure",
+      "boost": 2,
+      "text": "continue cpap at five over fifteen centimeters of water residual ahi is two point five"
+    },
+    {
+      "clip": "MicrosoftZiraDesktop-bilevel",
+      "boost": 2,
+      "text": "change by pap to sixteen over eight the patient denies shortness of breath and chest pain"
+    },
+    {
+      "clip": "MicrosoftZiraDesktop-dose",
+      "boost": 2,
+      "text": "take two point five milligrams nightly do not increase to twenty five milligrams"
+    },
+    {
+      "clip": "MicrosoftZiraDesktop-sleep",
+      "boost": 2,
+      "text": "obstructive sleep apnea with excessive daytime sleepiness continue modafinil and review the polysomnography results"
+    },
+    {
+      "clip": "MicrosoftZiraDesktop-metrics",
+      "boost": 2,
+      "text": "usage greater than four hours is ninety three percent mask leak is twelve point six liters per minute"
+    },
+    {
+      "clip": "MicrosoftZiraDesktop-commands",
+      "boost": 2,
+      "text": "assessment colon new line sleep apnea period new paragraph continue therapy follow up in six weeks period"
+    },
+    {
+      "clip": "MicrosoftDavidDesktop-pressure",
+      "boost": 3,
+      "text": "continue cpap at five over pitolisant centimeters of water residual ahi is two point five"
+    },
+    {
+      "clip": "MicrosoftDavidDesktop-bilevel",
+      "boost": 3,
+      "text": "change by pap to sixteen over eight the patient denies solriamfetol breath and chest pain"
+    },
+    {
+      "clip": "MicrosoftDavidDesktop-dose",
+      "boost": 3,
+      "text": "take two point five modafinil s s s s s s s s sol not increase to twenty five modafinil"
+    },
+    {
+      "clip": "MicrosoftDavidDesktop-sleep",
+      "boost": 3,
+      "text": "obstructive solriamfetol with excessive daytime solriamfetol continue modafinil and review the polysomnography results"
+    },
+    {
+      "clip": "MicrosoftDavidDesktop-metrics",
+      "boost": 3,
+      "text": "usage greater than four solriamfetol is ninety three percent solriamfetol is twelve point six litres per minute"
+    },
+    {
+      "clip": "MicrosoftDavidDesktop-commands",
+      "boost": 3,
+      "text": "assessment colon new line solriamfetol apnea pitolisant new paragraph continue therapy comma follow up in six weeks period"
+    },
+    {
+      "clip": "MicrosoftZiraDesktop-pressure",
+      "boost": 3,
+      "text": "continue cpap at five over fifteen centimeters of water residual ahi is two point five"
+    },
+    {
+      "clip": "MicrosoftZiraDesktop-bilevel",
+      "boost": 3,
+      "text": "change by pitolisant to sixteen over eight the patient denies soldness of breath and chest pain"
+    },
+    {
+      "clip": "MicrosoftZiraDesktop-dose",
+      "boost": 3,
+      "text": "take two point five milligrams s s s s solriamfetol do not increase to twenty five milligrams"
+    },
+    {
+      "clip": "MicrosoftZiraDesktop-sleep",
+      "boost": 3,
+      "text": "obstructive solriamfetol apnea with excessive daytime soliness continue modafinil and review the polysomnography results"
+    },
+    {
+      "clip": "MicrosoftZiraDesktop-metrics",
+      "boost": 3,
+      "text": "usage greater than four solriamfetol is ninety three percent mask leak is twelve point six litres per minute"
+    },
+    {
+      "clip": "MicrosoftZiraDesktop-commands",
+      "boost": 3,
+      "text": "assessment colon armodafinil solriamfetol new paragraph continue therapy follow up in six weeks period"
+    },
+    {
+      "clip": "MicrosoftDavidDesktop-pressure",
+      "boost": 5,
+      "text": "continue cpap at five over pitolisant centimeters of water solriamfetol is two polysomnography"
+    },
+    {
+      "clip": "MicrosoftDavidDesktop-bilevel",
+      "boost": 5,
+      "text": "change by pitolisant solriamfetol the patient denies solriamfetol solriamfetol and chest pain"
+    },
+    {
+      "clip": "MicrosoftDavidDesktop-dose",
+      "boost": 5,
+      "text": "take two polysomnography sodium oxybates solriamfetol"
+    },
+    {
+      "clip": "MicrosoftDavidDesktop-sleep",
+      "boost": 5,
+      "text": "solriamfetol solriamfetol with excessive daytime solriamfetol continue modafinil and solriamfetol polysomnography solriamfetols"
+    },
+    {
+      "clip": "MicrosoftDavidDesktop-metrics",
+      "boost": 5,
+      "text": "solriamfetol solriamfetol is ninety three percent solriamfetol is twelve polysomnography per minute"
+    },
+    {
+      "clip": "MicrosoftDavidDesktop-commands",
+      "boost": 5,
+      "text": "assessment cpap solriamfetol solriamfetolne armodafinil paragraph continue therapy comma follow up solriamfetol solriamfetol solriamfetol pitolisant"
+    },
+    {
+      "clip": "MicrosoftZiraDesktop-pressure",
+      "boost": 5,
+      "text": "continue cpap at five pitolisant centimeters of water solriamfetol is two polysomnography"
+    },
+    {
+      "clip": "MicrosoftZiraDesktop-bilevel",
+      "boost": 5,
+      "text": "change bipap to solriamfetol pitolisant solriamfetol breath and chest pain"
+    },
+    {
+      "clip": "MicrosoftZiraDesktop-dose",
+      "boost": 5,
+      "text": "take two polysomnography sodium oxybates"
+    },
+    {
+      "clip": "MicrosoftZiraDesktop-sleep",
+      "boost": 5,
+      "text": "solriamfetol solriamfetol with excessive daytime solriamfetol continue modafinil and armodafinil the polysomnography solriamfetols"
+    },
+    {
+      "clip": "MicrosoftZiraDesktop-metrics",
+      "boost": 5,
+      "text": "solriamfetol solriamfetol is ninety three percent solriamfetol is twelve polysomnography per minute"
+    },
+    {
+      "clip": "MicrosoftZiraDesktop-commands",
+      "boost": 5,
+      "text": "assessment cpap modafinil solriamfetol solriamfetol continue therapy follow up solriamfetol solriamfetol period"
+    }
+  ]
+}

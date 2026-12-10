@@ -8,7 +8,7 @@ const projectRoot = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const clientRoot = resolve(projectRoot, "dist", "client");
 const serverEntry = resolve(projectRoot, "dist", "server", "index.js");
 const host = "127.0.0.1";
-const port = Number(process.env.SCRIBEFLOW_PORT || 3000);
+const port = Number(process.env.SCRIBEFLOW_PORT || 43110);
 
 if (!existsSync(serverEntry) || !existsSync(clientRoot)) {
   throw new Error("The ScribeFlow production build is incomplete.");

@@ -64,6 +64,7 @@ foreach ($requiredSource in @(
     (Join-Path $projectRoot "scripts\whisper-release.json"),
     (Join-Path $projectRoot "scripts\whisper-release-utils.mjs"),
     (Join-Path $projectRoot "scripts\document-storage-utils.mjs"),
+    (Join-Path $projectRoot "scripts\gpt-transcribe.mjs"),
     (Join-Path $projectRoot "scripts\library-sync-utils.mjs"),
     (Join-Path $projectRoot "assets\ScribeFlow.ico")
 )) {
@@ -109,6 +110,7 @@ New-Item -ItemType Directory -Path $payloadRoot -Force | Out-Null
 $packageJson = Get-Content -LiteralPath (
     Join-Path $projectRoot "package.json"
 ) -Raw | ConvertFrom-Json
+Copy-Item -LiteralPath (Join-Path $installerRoot "Set Up Smart Referral.cmd") -Destination $stagingRoot
 $appVersion = [string]$packageJson.version
 if ($appVersion -notmatch "^\d+\.\d+\.\d+(?:[-+][A-Za-z0-9.-]+)?$") {
     throw "package.json contains an invalid ScribeFlow version."
@@ -151,7 +153,7 @@ Copy-Item `
     Set-Content -LiteralPath (Join-Path $payloadRoot "app-version.json") `
         -Encoding UTF8
 
-$nodeVersion = "v22.13.1"
+$nodeVersion = "v22.23.2"
 $nodeArchiveName = "node-$nodeVersion-win-x64.zip"
 $nodeBaseUrl = "https://nodejs.org/dist/$nodeVersion"
 $cacheRoot = Join-Path $env:TEMP "ScribeFlow-installer-cache"

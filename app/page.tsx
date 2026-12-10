@@ -1,4 +1,9 @@
 "use client";
+import { GptKeySettings, GptPermissionDialog, GptReferralDialog } from "./gpt-key-settings";
+import { useDictation } from "./hooks/use-dictation";
+import { useSharedLibrary } from "./hooks/use-shared-library";
+import { usePdfImports } from "./hooks/use-pdf-imports";
+import { useNoteEditor } from "./hooks/use-note-editor";
 
 import {
   ChangeEvent,
@@ -11,1453 +16,33 @@ import {
   useRef,
   useState,
 } from "react";
-import type { PDFDocumentLoadingTask, PDFDocumentProxy } from "pdfjs-dist";
-import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
+import { finishAndCopyNote } from "./lib/copy-note";
 import packageInfo from "../package.json";
 
-type Template = {
-  id: string;
-  name: string;
-  type: string;
-  description: string;
-  content: string;
-  contentHtml?: string;
-};
-
-type TemplateVaultPayload = {
-  version: 1;
-  updatedAt: number;
-  lastWriter?: string;
-  templates: Template[];
-};
-
-type Quicktext = {
-  id: string;
-  shortcut: string;
-  title: string;
-  content: string;
-  category: string;
-};
-
-type VocabularyItem = {
-  id: string;
-  heard: string;
-  replacement: string;
-};
-
-type WritingToolsVaultPayload = {
-  version: 1;
-  updatedAt: number;
-  lastWriter?: string;
-  quicktexts: Quicktext[];
-  vocabulary: VocabularyItem[];
-};
-
-type VaultWriteResponse<T> = {
-  payload: T;
-  conflictCount: number;
-  conflictFile: string | null;
-  message: string;
-};
-
-type SharedVaultStatus = {
-  exists: boolean;
-  updatedAt: number | null;
-  modifiedAt: number | null;
-  lastWriter: string | null;
-  conflicts: number;
-};
-
-type SharedStorageStatus = {
-  checkedAt: number;
-  deviceName: string;
-  documentsRoot: string;
-  oneDrive: boolean;
-  templates: SharedVaultStatus;
-  writingTools: SharedVaultStatus;
-  update: {
-    stage?: string;
-    version?: string;
-    message?: string;
-    updatedAt?: string;
-  } | null;
-};
-
-type DictationEngine = "whisper" | "chrome";
-
-type WhisperInstallStatus = {
-  status:
-    | "checking"
-    | "missing"
-    | "installing"
-    | "starting"
-    | "update_available"
-    | "installed"
-    | "failed";
-  installed: boolean;
-  message: string;
-  expectedReleaseVersion?: string;
-  installedReleaseVersion?: string | null;
-};
-
-type MicrophoneOption = {
-  deviceId: string;
-  label: string;
-};
-
-type DockPosition = {
-  x: number;
-  y: number;
-};
-
-type MicrophoneTestState =
-  | "idle"
-  | "testing"
-  | "heard"
-  | "quiet"
-  | "failed";
-
-type WhisperWorkerResponse =
-  | {
-      type: "progress";
-      progress?: number;
-      status?: string;
-      file?: string;
-    }
-  | { type: "ready" }
-  | {
-      type: "result";
-      id: number;
-      session: number;
-      text: string;
-    }
-  | {
-      type: "error";
-      id?: number;
-      session?: number;
-      message: string;
-    };
-
-type PdfMeasurements = {
-  cpap?: string;
-  hst?: string;
-  name?: string;
-  age?: string;
-  gender?: string;
-  height?: string;
-  weight?: string;
-  bmi?: string;
-  meds?: string;
-  allergies?: string;
-  pastMedicalHistory?: string;
-  sleepQuestionnaire?: string;
-  ess?: string;
-  familyHistory?: string;
-  socialHistory?: string;
-};
-
-const pdfFieldTokens = [
-  ".cpap",
-  ".hst",
-  ".name",
-  ".age",
-  ".gender",
-  ".height",
-  ".weight",
-  ".bmi",
-  ".meds",
-  ".allergies",
-  ".pastmedicalhistory",
-  ".sleepquestionnaire",
-  ".ess",
-  ".familyhistory",
-  ".socialhistory",
-] as const;
-
-type PdfFieldToken = (typeof pdfFieldTokens)[number];
-
-type LocalPdfFileHandle = {
-  getFile: () => Promise<File>;
-  remove?: () => Promise<void>;
-  requestPermission?: (options: {
-    mode: "readwrite";
-  }) => Promise<PermissionState>;
-};
-
-type PdfPickerWindow = Window &
-  typeof globalThis & {
-    showOpenFilePicker?: (options: {
-      multiple: boolean;
-      types: Array<{
-        description: string;
-        accept: Record<string, string[]>;
-      }>;
-    }) => Promise<LocalPdfFileHandle[]>;
-  };
-
-type SpeechRecognitionPhraseLike = {
-  phrase: string;
-  boost: number;
-};
-
-type SpeechRecognitionEventLike = Event & {
-  resultIndex: number;
-  results: {
-    [index: number]: {
-      isFinal: boolean;
-      [index: number]: { transcript: string };
-    };
-    length: number;
-  };
-};
-
-type SpeechRecognitionErrorEventLike = Event & {
-  error?: string;
-  message?: string;
-};
-
-type SpeechRecognitionAvailability =
-  | "available"
-  | "downloadable"
-  | "downloading"
-  | "unavailable";
-
-type SpeechRecognitionOptions = {
-  langs: string[];
-  processLocally: boolean;
-  quality?: "command" | "search" | "dictation" | "conversation";
-};
-
-type Recognition = {
-  continuous: boolean;
-  interimResults: boolean;
-  lang: string;
-  processLocally?: boolean;
-  phrases?: SpeechRecognitionPhraseLike[];
-  start: () => void;
-  stop: () => void;
-  onresult: ((event: SpeechRecognitionEventLike) => void) | null;
-  onend: (() => void) | null;
-  onerror: ((event: SpeechRecognitionErrorEventLike) => void) | null;
-};
-
-type RecognitionConstructor = {
-  new (): Recognition;
-  available?: (
-    options: SpeechRecognitionOptions,
-  ) => Promise<SpeechRecognitionAvailability>;
-  install?: (options: SpeechRecognitionOptions) => Promise<boolean>;
-};
-
-type SpeechRecognitionPhraseConstructor = {
-  new (phrase: string, boost: number): SpeechRecognitionPhraseLike;
-};
-
-declare global {
-  interface Window {
-    SpeechRecognition?: RecognitionConstructor;
-    webkitSpeechRecognition?: RecognitionConstructor;
-    SpeechRecognitionPhrase?: SpeechRecognitionPhraseConstructor;
-  }
-}
-
-const starterTemplates: Template[] = [
-  {
-    id: "soap",
-    name: "SOAP Note",
-    type: "Primary care",
-    description: "Structured note for a problem-focused visit",
-    content: `SUBJECTIVE
-Chief complaint: [Chief complaint]
-
-History of present illness:
-[HPI]
-
-Review of systems:
-[Pertinent review of systems]
-
-OBJECTIVE
-Vital signs: [Vitals]
-
-Physical examination:
-[Exam findings]
-
-ASSESSMENT
-1. [Primary diagnosis]
-
-PLAN
-1. [Treatment and follow-up plan]
-`,
-  },
-  {
-    id: "followup",
-    name: "Follow-up",
-    type: "Established patient",
-    description: "Interval history, response, and next steps",
-    content: `FOLLOW-UP NOTE
-
-Reason for visit:
-[Reason for follow-up]
-
-Interval history:
-[Changes since last visit]
-
-Medication response / adherence:
-[Response and adherence]
-
-Focused examination:
-[Pertinent findings]
-
-Assessment:
-[Current clinical assessment]
-
-Plan:
-[Medication, testing, counseling, and follow-up]
-`,
-  },
-  {
-    id: "consult",
-    name: "Consultation",
-    type: "Specialty",
-    description: "Comprehensive consult with recommendations",
-    content: `CONSULTATION NOTE
-
-Reason for consultation:
-[Consult question]
-
-History:
-[Relevant history]
-
-Prior evaluation:
-[Imaging, labs, and treatments]
-
-Examination:
-[Pertinent examination]
-
-Impression:
-[Clinical impression]
-
-Recommendations:
-1. [Recommendation]
-2. [Follow-up]
-`,
-  },
-  {
-    id: "procedure",
-    name: "Procedure Note",
-    type: "Procedure",
-    description: "Consent, technique, findings, and disposition",
-    content: `PROCEDURE NOTE
-
-Procedure: [Procedure name]
-Indication: [Indication]
-
-Consent:
-The risks, benefits, and alternatives were discussed. Informed consent was obtained.
-
-Technique:
-[Technique and equipment]
-
-Findings:
-[Findings]
-
-Complications: None immediate.
-Estimated blood loss: [Amount]
-
-Disposition:
-[Post-procedure condition and instructions]
-`,
-  },
-];
-
-const starterQuicktexts: Quicktext[] = [
-  {
-    id: "normal-exam",
-    shortcut: ".normalexam",
-    title: "Normal exam",
-    category: "Exam",
-    content:
-      "General: Alert, well appearing, and in no acute distress.\nCardiovascular: Regular rate and rhythm. No murmurs, rubs, or gallops.\nRespiratory: Clear to auscultation bilaterally. Normal work of breathing.\nAbdomen: Soft, non-tender, and non-distended.\nNeurologic: Alert and oriented. No focal deficits.",
-  },
-  {
-    id: "ros-negative",
-    shortcut: ".rosneg",
-    title: "Negative review of systems",
-    category: "ROS",
-    content:
-      "Review of systems is negative except as documented in the history of present illness.",
-  },
-  {
-    id: "counsel",
-    shortcut: ".counsel",
-    title: "Counseling",
-    category: "Plan",
-    content:
-      "The diagnosis, expected course, treatment options, and return precautions were reviewed with the patient. Questions were answered, and the patient expressed understanding of the plan.",
-  },
-  {
-    id: "return",
-    shortcut: ".return",
-    title: "Return precautions",
-    category: "Plan",
-    content:
-      "The patient was advised to seek urgent care for new or worsening symptoms and to return as scheduled, or sooner if concerns arise.",
-  },
-  {
-    id: "medreview",
-    shortcut: ".medreview",
-    title: "Medication review",
-    category: "Medication",
-    content:
-      "Medication reconciliation was completed. Indications, dosing, adherence, and potential adverse effects were reviewed.",
-  },
-];
-
-const storageKeys = {
-  quicktexts: "scribe-quicktexts-v1",
-  templates: "scribe-templates-v1",
-  templatesBackup: "scribe-templates-backup-v1",
-  templatesUpdatedAt: "scribe-templates-updated-v1",
-  vocabulary: "scribe-vocabulary-v1",
-  writingToolsUpdatedAt: "scribe-writing-tools-updated-v1",
-  speechPackReady: "scribe-speech-pack-ready-v1",
-  dictationEngine: "scribe-dictation-engine-v1",
-  microphoneId: "scribe-microphone-id-v1",
-  dictationDockCollapsed: "scribe-dictation-dock-collapsed-v1",
-  dictationDockPosition: "scribe-dictation-dock-position-v1",
-};
-
-const legacyPatientDataStorageKeys = [
-  "scribe-note-v1",
-  "scribe-note-html-v1",
-  "scribe-title-v1",
-];
-
-function parseDockPosition(value: string | null): DockPosition | null {
-  if (!value) return null;
-  try {
-    const parsed = JSON.parse(value) as Partial<DockPosition>;
-    if (!Number.isFinite(parsed.x) || !Number.isFinite(parsed.y)) return null;
-    return { x: Number(parsed.x), y: Number(parsed.y) };
-  } catch {
-    return null;
-  }
-}
-
-function parseStoredTemplates(value: string | null): Template[] | null {
-  if (!value) return null;
-  try {
-    const parsed = JSON.parse(value) as unknown;
-    if (
-      !Array.isArray(parsed) ||
-      !parsed.every((template) => {
-        if (!template || typeof template !== "object") return false;
-        const candidate = template as Partial<Template>;
-        return (
-          typeof candidate.id === "string" &&
-          typeof candidate.name === "string" &&
-          typeof candidate.type === "string" &&
-          typeof candidate.description === "string" &&
-          typeof candidate.content === "string" &&
-          (candidate.contentHtml === undefined ||
-            typeof candidate.contentHtml === "string")
-        );
-      })
-    ) {
-      return null;
-    }
-    return parsed as Template[];
-  } catch {
-    return null;
-  }
-}
-
-function parseTemplateVaultPayload(
-  value: string | null,
-): TemplateVaultPayload | null {
-  if (!value) return null;
-  try {
-    const parsed = JSON.parse(value) as Partial<TemplateVaultPayload>;
-    const templates = Array.isArray(parsed.templates)
-      ? parseStoredTemplates(JSON.stringify(parsed.templates))
-      : null;
-    if (
-      parsed.version !== 1 ||
-      typeof parsed.updatedAt !== "number" ||
-      !Number.isFinite(parsed.updatedAt) ||
-      !templates
-    ) {
-      return null;
-    }
-    return {
-      version: 1,
-      updatedAt: parsed.updatedAt,
-      lastWriter:
-        typeof parsed.lastWriter === "string" ? parsed.lastWriter : undefined,
-      templates,
-    };
-  } catch {
-    return null;
-  }
-}
-
-function parseStoredQuicktexts(value: string | null): Quicktext[] | null {
-  if (value === null) return null;
-  try {
-    const parsed = JSON.parse(value) as unknown;
-    if (
-      !Array.isArray(parsed) ||
-      !parsed.every((item) => {
-        if (!item || typeof item !== "object") return false;
-        const candidate = item as Partial<Quicktext>;
-        return (
-          typeof candidate.id === "string" &&
-          typeof candidate.shortcut === "string" &&
-          typeof candidate.title === "string" &&
-          typeof candidate.content === "string" &&
-          typeof candidate.category === "string"
-        );
-      })
-    ) {
-      return null;
-    }
-    return parsed as Quicktext[];
-  } catch {
-    return null;
-  }
-}
-
-function parseStoredVocabulary(value: string | null): VocabularyItem[] | null {
-  if (value === null) return null;
-  try {
-    const parsed = JSON.parse(value) as unknown;
-    if (
-      !Array.isArray(parsed) ||
-      !parsed.every((item) => {
-        if (!item || typeof item !== "object") return false;
-        const candidate = item as Partial<VocabularyItem>;
-        return (
-          typeof candidate.id === "string" &&
-          typeof candidate.heard === "string" &&
-          typeof candidate.replacement === "string"
-        );
-      })
-    ) {
-      return null;
-    }
-    return parsed as VocabularyItem[];
-  } catch {
-    return null;
-  }
-}
-
-function parseWritingToolsVaultPayload(
-  value: string | null,
-): WritingToolsVaultPayload | null {
-  if (!value) return null;
-  try {
-    const parsed = JSON.parse(value) as Partial<WritingToolsVaultPayload>;
-    const quicktexts = Array.isArray(parsed.quicktexts)
-      ? parseStoredQuicktexts(JSON.stringify(parsed.quicktexts))
-      : null;
-    const vocabulary = Array.isArray(parsed.vocabulary)
-      ? parseStoredVocabulary(JSON.stringify(parsed.vocabulary))
-      : null;
-    if (
-      parsed.version !== 1 ||
-      typeof parsed.updatedAt !== "number" ||
-      !Number.isFinite(parsed.updatedAt) ||
-      !quicktexts ||
-      !vocabulary
-    ) {
-      return null;
-    }
-    return {
-      version: 1,
-      updatedAt: parsed.updatedAt,
-      lastWriter:
-        typeof parsed.lastWriter === "string" ? parsed.lastWriter : undefined,
-      quicktexts,
-      vocabulary,
-    };
-  } catch {
-    return null;
-  }
-}
-
-function mergeWritingToolsForMigration(
-  diskPayload: WritingToolsVaultPayload,
-  browserPayload: WritingToolsVaultPayload,
-): WritingToolsVaultPayload {
-  const quicktexts = new Map<string, Quicktext>();
-  diskPayload.quicktexts.forEach((item) =>
-    quicktexts.set(item.shortcut.trim().toLowerCase(), item),
-  );
-  browserPayload.quicktexts.forEach((item) =>
-    quicktexts.set(item.shortcut.trim().toLowerCase(), item),
-  );
-
-  const vocabulary = new Map<string, VocabularyItem>();
-  diskPayload.vocabulary.forEach((item) =>
-    vocabulary.set(item.heard.trim().toLowerCase(), item),
-  );
-  browserPayload.vocabulary.forEach((item) =>
-    vocabulary.set(item.heard.trim().toLowerCase(), item),
-  );
-
-  return {
-    version: 1,
-    updatedAt: Math.max(Date.now(), diskPayload.updatedAt + 1),
-    quicktexts: Array.from(quicktexts.values()),
-    vocabulary: Array.from(vocabulary.values()),
-  };
-}
-
-function formatSyncTime(value: number | null | undefined) {
-  if (!value) return "Not synced yet";
-  return new Intl.DateTimeFormat(undefined, {
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  }).format(new Date(value));
-}
-
-function plainTextToHtml(text: string) {
-  return text
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/\n/g, "<br>");
-}
-
-function applySpokenPunctuation(text: string, capitalizeStart = true) {
-  const punctuatedText = normalizeDictationPunctuation(
-    text
-      .replace(
-        /\btranscription\s+by\s+eso\s+translation(?:\s+by)?(?:\s*[—–-])?/gi,
-        " ",
-      )
-      .replace(/(^|\s)uh+(?:\s*[,;])?(?=\s|$)/gi, "$1")
-      .replace(
-        /[\[\(\{]\s*(new paragraph|new line|question mark|exclamation (?:mark|point)|semicolon|colon|comma|period|full stop)\s*[\]\)\}]/gi,
-        (_, command: string) => {
-          const replacements: Record<string, string> = {
-            "new paragraph": "\n\n",
-            "new line": "\n",
-            "question mark": "?",
-            "exclamation mark": "!",
-            "exclamation point": "!",
-            semicolon: ";",
-            colon: ":",
-            comma: ",",
-            period: ".",
-            "full stop": ".",
-          };
-          return replacements[command.toLowerCase()] || command;
-        },
-      )
-      .replace(/[\[\(\{]\s*([,.;:?!])\s*[\]\)\}]/g, "$1")
-      .replace(/\bnew paragraph\b/gi, "\n\n")
-      .replace(/\bnew line\b/gi, "\n")
-      .replace(/\bquestion mark\b/gi, "?")
-      .replace(/\bexclamation (?:mark|point)\b/gi, "!")
-      .replace(/\bsemicolon\b/gi, ";")
-      .replace(/\bcolon\b/gi, ":")
-      .replace(/\bcomma\b/gi, ",")
-      .replace(/\b(?:period|full stop)\b/gi, "."),
-  );
-
-  const sentenceFormattedText = punctuatedText
-    .replace(
-      /([.!?]\s+|\n+)([a-z])/g,
-      (_, prefix: string, letter: string) =>
-        `${prefix}${letter.toUpperCase()}`,
-    )
-    .replace(
-      /(,\s+)([A-Z])(?=[a-z])/g,
-      (_, prefix: string, letter: string) =>
-        `${prefix}${letter.toLowerCase()}`,
-    );
-  return capitalizeStart
-    ? sentenceFormattedText.replace(/^([a-z])/, (letter) =>
-        letter.toUpperCase(),
-      )
-    : sentenceFormattedText.replace(
-        /^([A-Z])(?=[a-z])/,
-        (letter) => letter.toLocaleLowerCase(),
-      );
-}
-
-function normalizeDictationPunctuation(text: string) {
-  return text
-    .replace(/(?:,\s*){2,}/g, ", ")
-    .replace(/,\s*([.!?;:])/g, "$1")
-    .replace(/([.!?;:])\s*,/g, "$1")
-    .replace(/([.!?;:])(?:\s*\1)+/g, "$1")
-    .replace(/[ \t]+([,.;:?!])/g, "$1")
-    .replace(/([,.;:?!])(?=[a-zA-Z0-9])/g, "$1 ")
-    .replace(/[ \t]*\n[ \t]*/g, "\n")
-    .replace(/[ \t]{2,}/g, " ")
-    .trim();
-}
-
-function applyVocabularyCorrections(
-  text: string,
-  vocabulary: VocabularyItem[],
-) {
-  return [...vocabulary]
-    .sort((left, right) => right.heard.length - left.heard.length)
-    .reduce((correctedText, item) => {
-      const heard = item.heard.trim();
-      const replacement = item.replacement.trim();
-      if (!heard || !replacement) return correctedText;
-      const escapedHeard = heard.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      return correctedText.replace(
-        new RegExp(`\\b${escapedHeard}\\b`, "gi"),
-        replacement,
-      );
-    }, text);
-}
-
-function calculateAgeFromDateOfBirth(dateOfBirth: string | undefined) {
-  if (!dateOfBirth) return undefined;
-  const match = dateOfBirth.match(
-    /^(\d{1,2})[/. -](\d{1,2})[/. -](\d{2}|\d{4})$/,
-  );
-  if (!match) return undefined;
-
-  const today = new Date();
-  const month = Number(match[1]);
-  const day = Number(match[2]);
-  let year = Number(match[3]);
-  if (year < 100) {
-    const currentTwoDigitYear = today.getFullYear() % 100;
-    year += year <= currentTwoDigitYear ? 2000 : 1900;
-  }
-
-  const parsedDate = new Date(year, month - 1, day);
-  if (
-    parsedDate.getFullYear() !== year ||
-    parsedDate.getMonth() !== month - 1 ||
-    parsedDate.getDate() !== day
-  ) {
-    return undefined;
-  }
-
-  let age = today.getFullYear() - year;
-  const birthdayHasPassed =
-    today.getMonth() > month - 1 ||
-    (today.getMonth() === month - 1 && today.getDate() >= day);
-  if (!birthdayHasPassed) age -= 1;
-  return age >= 0 && age <= 130 ? String(age) : undefined;
-}
-
-function formatImportedWeight(value: string | undefined) {
-  if (!value) return undefined;
-  const match = value.match(
-    /^(\d{1,4}(?:\.\d+)?)\s*(kg|kgs|kilograms|lb|lbs|pounds)?$/i,
-  );
-  if (!match) return value;
-
-  const amount = Number(match[1]);
-  if (!Number.isFinite(amount) || amount <= 0) return value;
-  const unit = match[2]?.toLowerCase();
-  const roundToOneDecimal = (number: number) =>
-    String(Math.round(number * 10) / 10);
-
-  if (unit === "kg" || unit === "kgs" || unit === "kilograms") {
-    const pounds = amount / 0.45359237;
-    return `${roundToOneDecimal(pounds)} lbs (${roundToOneDecimal(amount)} kg)`;
-  }
-
-  const kilograms = amount * 0.45359237;
-  return `${roundToOneDecimal(amount)} lbs (${roundToOneDecimal(kilograms)} kg)`;
-}
-
-function extractCpapSummary(text: string) {
-  const normalizedText = text.replace(/\u00a0/g, " ").replace(/\s+/g, " ");
-  const findValue = (patterns: RegExp[]) => {
-    for (const pattern of patterns) {
-      const match = normalizedText.match(pattern);
-      if (match?.[1]) return match[1].replace(/\s+/g, " ").trim();
-    }
-    return undefined;
-  };
-
-  const reportPeriod = findValue([
-    /\bUsage\s+(\d{1,2}\/\d{1,2}\/\d{2,4}\s*-\s*\d{1,2}\/\d{1,2}\/\d{2,4})\b/i,
-    /\bReport(?:ing)? Period\s*:?\s*(\d{1,2}\/\d{1,2}\/\d{2,4}\s*-\s*\d{1,2}\/\d{1,2}\/\d{2,4})\b/i,
-  ]);
-  const usageDays = findValue([
-    /\bUsage days\s+(\d+\/\d+(?:\s+days?)?\s*\(\d+%\))/i,
-    /\bDays used\s+(\d+\/\d+(?:\s+days?)?\s*\(\d+%\))/i,
-  ]);
-  const fourHourUsage = findValue([
-    />=\s*4\s*hours?\s+(\d+(?:\/\d+)?(?:\s+days?)?\s*\(\d+%\))/i,
-    /\b>=\s*4\s*hour days\s+(\d+(?:\/\d+)?(?:\s+days?)?\s*\(\d+%\))/i,
-  ]);
-  const averageUsage = findValue([
-    /\bAverage usage\s*\(days used\)\s+(\d+\s+hours?(?:\s+\d+\s+minutes?)?)/i,
-    /\bUsed\/day\s*\(avg\.\)\s+(\d+(?:\.\d+)?\s*(?:hrs?|hours?))/i,
-    /\bAverage usage\s*\(total days\)\s+(\d+\s+hours?(?:\s+\d+\s+minutes?)?)/i,
-  ]);
-  const mode = findValue([
-    /\bMode\s+(.{1,40}?)(?=\s+(?:(?:Set\s+)?(?:Min|Max|Set)\s+Pressure|Pressure\s*-\s*cmH2O|EPR|Ramp|AHI\b))/i,
-    /\bMode\s+([A-Za-z][A-Za-z0-9-]*)\b/i,
-  ]);
-  const minimumPressure = findValue([
-    /\b(?:Set\s+)?Min(?:imum)? Pressure\s+(\d+(?:\.\d+)?)\b/i,
-    /\bMin EPAP\s+(\d+(?:\.\d+)?)\b/i,
-  ]);
-  const maximumPressure = findValue([
-    /\b(?:Set\s+)?Max(?:imum)? Pressure\s+(\d+(?:\.\d+)?)\b/i,
-    /\bMax IPAP\s+(\d+(?:\.\d+)?)\b/i,
-  ]);
-  const fixedPressure = findValue([
-    /\bSet Pressure\s+(\d+(?:\.\d+)?)\b/i,
-    /\bCPAP Pressure\s+(\d+(?:\.\d+)?)\b/i,
-  ]);
-  const pressure95 = findValue([
-    /\bPressure\s*-\s*cmH2O[\s\S]{0,120}?95th percentile\s*:\s*(\d+(?:\.\d+)?)\b/i,
-    /\b95(?:th)? percentile pressure\s*:?\s*(\d+(?:\.\d+)?)\b/i,
-  ]);
-  const leak95 = findValue([
-    /\bLeaks?\s*-\s*L\/min[\s\S]{0,120}?95th percentile\s*:\s*(\d+(?:\.\d+)?)\b/i,
-    /\b95(?:th)? percentile leaks?\s*:?\s*(\d+(?:\.\d+)?)\b/i,
-  ]);
-  const ahi = findValue([
-    /\bEvents per hour\b[\s\S]{0,180}?\bAHI\s*:?\s*(\d+(?:\.\d+)?)\b/i,
-    /\bAHI\s*\(events\/hour\)\s*:?\s*(\d+(?:\.\d+)?)\b/i,
-    /\bAHI\s*:\s*(\d+(?:\.\d+)?)\b/i,
-  ]);
-
-  if (!usageDays && !fourHourUsage && !mode && !pressure95 && !leak95 && !ahi) {
-    return undefined;
-  }
-
-  const lines: string[] = [];
-  if (reportPeriod) lines.push(`PAP compliance period: ${reportPeriod}.`);
-
-  if (usageDays) lines.push(`Usage days: ${usageDays}.`);
-  if (fourHourUsage) {
-    lines.push(`Days with at least 4 hours: ${fourHourUsage}.`);
-  }
-  if (averageUsage) {
-    lines.push(`Average usage on days used: ${averageUsage}.`);
-  }
-
-  let settings = mode;
-  if (minimumPressure && maximumPressure) {
-    settings = `${mode ? `${mode} ` : ""}${minimumPressure}-${maximumPressure} cmH2O`;
-  } else if (fixedPressure) {
-    settings = `${mode ? `${mode} ` : ""}${fixedPressure} cmH2O`;
-  }
-  if (settings) lines.push(`Settings: ${settings}.`);
-  if (pressure95) {
-    lines.push(`95th percentile pressure: ${pressure95} cmH2O.`);
-  }
-  if (leak95) lines.push(`95th percentile leak: ${leak95} L/min.`);
-  if (ahi) lines.push(`Residual AHI: ${ahi} events/hour.`);
-  return lines.join("\n");
-}
-
-function normalizePatientName(value: string) {
-  const commaParts = value
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .split(",")
-    .map((part) => part.match(/[a-z0-9]+/g) || []);
-  const tokens =
-    commaParts.length > 1
-      ? [...commaParts.slice(1).flat(), ...commaParts[0]]
-      : commaParts[0];
-  const meaningfulTokens = tokens.filter(
-    (token) => !/^(?:jr|sr|ii|iii|iv)$/.test(token),
-  );
-  return {
-    first: meaningfulTokens[0] || "",
-    last: meaningfulTokens[meaningfulTokens.length - 1] || "",
-  };
-}
-
-function extractHstPatientName(text: string) {
-  const sectionText = text
-    .replace(/\u00a0/g, " ")
-    .replace(/\r\n?/g, "\n");
-  const normalizedText = sectionText.replace(/\s+/g, " ").trim();
-  const lastName = normalizedText.match(
-    /\bLast Name\s*[:=-]\s*([A-Za-zÀ-ž][A-Za-zÀ-ž .'-]{0,59}?)(?=\s+First Name\s*[:=-]|\s+(?:DOB|Date of Birth|MRN|Medical Record|Patient ID|Gender|Sex|Age|Study Date|Date of Study)\s*[:=-]|$)/i,
-  )?.[1];
-  const firstName = normalizedText.match(
-    /\bFirst Name\s*[:=-]\s*([A-Za-zÀ-ž][A-Za-zÀ-ž .'-]{0,59}?)(?=\s+Last Name\s*[:=-]|\s+(?:DOB|Date of Birth|MRN|Medical Record|Patient ID|Gender|Sex|Age|Study Date|Date of Study)\s*[:=-]|$)/i,
-  )?.[1];
-  if (firstName && lastName) return `${firstName.trim()} ${lastName.trim()}`;
-
-  const labeledLine = sectionText.match(
-    /(?:^|\n)\s*(?:Patient(?:'s)?(?:\s+Name)?|Name)\s*[:=-]\s*([^\n]{2,100})/i,
-  )?.[1];
-  if (!labeledLine) return undefined;
-  const cleanedName = labeledLine
-    .replace(
-      /\s+(?:DOB|Date of Birth|MRN|Medical Record(?: Number)?|Patient ID|Gender|Sex|Age|Study Date|Date of Study)\s*[:=-].*$/i,
-      "",
-    )
-    .trim();
-  return cleanedName || undefined;
-}
-
-function patientNamesMatch(intakeName: string, hstName: string) {
-  const intake = normalizePatientName(intakeName);
-  const hst = normalizePatientName(hstName);
-  return Boolean(
-    intake.first &&
-      intake.last &&
-      hst.first &&
-      hst.last &&
-      intake.first === hst.first &&
-      intake.last === hst.last,
-  );
-}
-
-function extractHstSummary(text: string) {
-  const sectionText = text
-    .replace(/\u00a0/g, " ")
-    .replace(/\r\n?/g, "\n")
-    .replace(/[ \t]+\n/g, "\n")
-    .replace(/\n[ \t]+/g, "\n")
-    .trim();
-  const normalizedText = text
-    .replace(/\u00a0/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-  if (!normalizedText) return undefined;
-
-  const findValue = (patterns: RegExp[]) => {
-    for (const pattern of patterns) {
-      const match = normalizedText.match(pattern);
-      if (match?.[1]) return match[1].replace(/\s+/g, " ").trim();
-    }
-    return undefined;
-  };
-  const findIndex = (labelPattern: string) => {
-    const overallPattern = new RegExp(
-      `\\b(?:overall|total)\\s+(${labelPattern})\\s*(?:\\([^)]*\\))?\\s*[:=-]?\\s*(\\d+(?:\\.\\d+)?)\\b(?!\\s*%)`,
-      "i",
-    );
-    const overallMatch = normalizedText.match(overallPattern);
-    if (overallMatch?.[1] && overallMatch[2]) {
-      return { label: overallMatch[1], value: overallMatch[2] };
-    }
-
-    const generalPattern = new RegExp(
-      `\\b(${labelPattern})\\s*(?:\\([^)]*\\))?\\s*[:=-]?\\s*(\\d+(?:\\.\\d+)?)\\b(?!\\s*%)`,
-      "gi",
-    );
-    for (const match of normalizedText.matchAll(generalPattern)) {
-      const prefix = normalizedText.slice(
-        Math.max(0, match.index - 18),
-        match.index,
-      );
-      if (/supine|non[- ]?supine/i.test(prefix)) continue;
-      return { label: match[1], value: match[2] };
-    }
-    return undefined;
-  };
-  const findScoredIndex = (percent: string) => {
-    const descriptor =
-      "(?:oxygen\\s+desat(?:uration)?s?|desat(?:uration)?s?|criterion|criteria|rule|scoring|AASM\\s*[\\w.-]+|CMS)";
-    const afterLabelPattern = new RegExp(
-      `\\b(?:overall\\s+|total\\s+)?(p?AHI|REI)\\s*(?:[-–—:]\\s*)?(?:\\(\\s*)?${percent}\\s*%\\s*(?:${descriptor}\\s*)*\\)?(?:\\s*\\([^)]*\\))?\\s*[:=-]?\\s*(\\d+(?:\\.\\d+)?)\\b`,
-      "i",
-    );
-    const afterLabelMatch = normalizedText.match(afterLabelPattern);
-    if (afterLabelMatch?.[1] && afterLabelMatch[2]) {
-      return { label: afterLabelMatch[1], value: afterLabelMatch[2] };
-    }
-
-    const beforeLabelPattern = new RegExp(
-      `(?:\\(\\s*)?\\b${percent}\\s*%\\s*(?:${descriptor}\\s*)*\\)?\\s*(?:[-–—:]\\s*)?(p?AHI|REI)\\s*[:=-]?\\s*(\\d+(?:\\.\\d+)?)\\b`,
-      "i",
-    );
-    const beforeLabelMatch = normalizedText.match(beforeLabelPattern);
-    if (beforeLabelMatch?.[1] && beforeLabelMatch[2]) {
-      return { label: beforeLabelMatch[1], value: beforeLabelMatch[2] };
-    }
-    return undefined;
-  };
-
-  const studyDate = findValue([
-    /\b(?:Date of Study|Study Date|Recording Date)\s*[:=-]?\s*(\d{1,2}[\/-]\d{1,2}[\/-]\d{2,4})\b/i,
-  ]);
-  const recordingTime = findValue([
-    /\b(?:Total )?(?:Recording|Monitoring|Analysis|Sleep) Time\s*[:=-]?\s*(\d+(?:\.\d+)?\s*(?:hours?|hrs?|minutes?|mins?)(?:\s+\d+(?:\.\d+)?\s*(?:minutes?|mins?))?)/i,
-  ]);
-  const respiratoryIndex = findIndex("p?AHI|REI");
-  const ahi3Percent = findScoredIndex("3");
-  const ahi4Percent = findScoredIndex("4");
-  const supineIndexMatch = normalizedText.match(
-    /\bSupine\s+(p?AHI|REI)\s*(?:\([^)]*\))?\s*[:=-]?\s*(\d+(?:\.\d+)?)\b/i,
-  );
-  const rdi = findValue([
-    /\b(?:Overall\s+|Total\s+)?RDI\s*(?:\([^)]*\))?\s*[:=-]?\s*(\d+(?:\.\d+)?)\b/i,
-  ]);
-  const odi = findValue([
-    /\b(?:Overall\s+|Total\s+)?(?:ODI|Oxygen Desaturation Index)\s*(?:\([^)]*\))?\s*[:=-]?\s*(\d+(?:\.\d+)?)\b/i,
-  ]);
-  const meanSpo2 = findValue([
-    /\b(?:Mean|Average|Avg\.?)\s+(?:SpO2|Oxygen Saturation|SaO2)\s*[:=-]?\s*(\d+(?:\.\d+)?\s*%?)/i,
-    /\b(?:SpO2|Oxygen Saturation|SaO2)\s+(?:Mean|Average|Avg\.?)\s*[:=-]?\s*(\d+(?:\.\d+)?\s*%?)/i,
-  ]);
-  const oxygenNadir = findValue([
-    /\b(?:SpO2|Oxygen Saturation|SaO2)?\s*(?:Nadir|Minimum|Min\.?)\s*(?:SpO2|Oxygen Saturation|SaO2)?\s*[:=-]?\s*(\d+(?:\.\d+)?\s*%?)/i,
-    /\bLowest\s+(?:SpO2|Oxygen Saturation|SaO2)\s*[:=-]?\s*(\d+(?:\.\d+)?\s*%?)/i,
-  ]);
-  const timeAtOrBelow88 = findValue([
-    /\b(?:Time\s+)?(?:(?:at|below|under)\s*(?:<=?\s*)?|<=?\s*|≤\s*)88\s*%\s*[:=-]?\s*(\d+(?:\.\d+)?\s*(?:hours?|hrs?|minutes?|mins?|seconds?|secs?))/i,
-    /\b(?:SpO2|Oxygen Saturation|SaO2)\s*(?:<=?|≤)\s*88\s*%\s*[:=-]?\s*(\d+(?:\.\d+)?\s*(?:hours?|hrs?|minutes?|mins?|seconds?|secs?))/i,
-  ]);
-  const impression = sectionText
-    .match(
-      /(?:^|\n)\s*(?:Impression|Interpretation|Diagnosis)\s*[:=-]?\s*([\s\S]*?)(?=\n\s*(?:(?:Recommendations?|Plan|Comments?|Notes?|Technique|Methodology|Report Status)\s*[:=-]|(?:Electronically\s+signed|Signed\s+by|Interpreting\s+Physician|Physician)\b)|$)/i,
-    )?.[1]
-    ?.split("\n")
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .join("\n")
-    .trim();
-  const recommendations = sectionText
-    .match(
-      /(?:^|\n)\s*Recommendations?\s*[:=-]?\s*([\s\S]*?)(?=\n\s*(?:(?:Plan|Comments?|Notes?|Technique|Methodology|Report Status)\s*[:=-]|(?:Electronically\s+signed|Signed\s+by|Interpreting\s+Physician|Physician)\b)|$)/i,
-    )?.[1]
-    ?.split("\n")
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .join("\n")
-    .trim();
-
-  if (
-    !respiratoryIndex &&
-    !ahi3Percent &&
-    !ahi4Percent &&
-    !supineIndexMatch &&
-    !rdi &&
-    !odi &&
-    !oxygenNadir &&
-    !meanSpo2 &&
-    !timeAtOrBelow88 &&
-    !impression &&
-    !recommendations
-  ) {
-    return undefined;
-  }
-
-  const withPercent = (value: string) =>
-    value.includes("%") ? value : `${value}%`;
-  const lines: string[] = [];
-  if (studyDate) lines.push(`HST date: ${studyDate}.`);
-  if (recordingTime) lines.push(`Recording time: ${recordingTime}.`);
-  const respiratoryParts = [
-    ahi3Percent
-      ? `${ahi3Percent.label.toUpperCase()} (3%) ${ahi3Percent.value} events/hour`
-      : null,
-    ahi4Percent
-      ? `${ahi4Percent.label.toUpperCase()} (4%) ${ahi4Percent.value} events/hour`
-      : null,
-    !ahi3Percent && !ahi4Percent && respiratoryIndex
-      ? `${respiratoryIndex.label.toUpperCase()} ${respiratoryIndex.value} events/hour`
-      : null,
-    supineIndexMatch
-      ? `supine ${supineIndexMatch[1].toUpperCase()} ${supineIndexMatch[2]} events/hour`
-      : null,
-    rdi ? `RDI ${rdi} events/hour` : null,
-    odi ? `ODI ${odi} events/hour` : null,
-  ].filter((value): value is string => Boolean(value));
-  if (respiratoryParts.length > 0) {
-    lines.push(`Respiratory findings: ${respiratoryParts.join("; ")}.`);
-  }
-  const oxygenParts = [
-    meanSpo2 ? `mean SpO2 ${withPercent(meanSpo2)}` : null,
-    oxygenNadir ? `nadir ${withPercent(oxygenNadir)}` : null,
-    timeAtOrBelow88 ? `<=88% for ${timeAtOrBelow88}` : null,
-  ].filter((value): value is string => Boolean(value));
-  if (oxygenParts.length > 0) lines.push(`Oximetry: ${oxygenParts.join("; ")}.`);
-  if (impression) lines.push(`Impression: ${impression}`);
-  if (recommendations) lines.push(`Recommendations: ${recommendations}`);
-  return lines.join("\n");
-}
-
-function extractPdfMeasurements(text: string): PdfMeasurements {
-  const normalizedText = text.replace(/\u00a0/g, " ").replace(/\s+/g, " ");
-  const sectionText = text
-    .replace(/\u00a0/g, " ")
-    .replace(/[ \t]+\n/g, "\n")
-    .replace(/\n[ \t]+/g, "\n")
-    .replace(/[ \t]{2,}/g, " ");
-  const findValue = (patterns: RegExp[]) => {
-    for (const pattern of patterns) {
-      const match = normalizedText.match(pattern);
-      if (match?.[1]) return match[1].replace(/\s+/g, " ").trim();
-    }
-    return undefined;
-  };
-  const findSection = (pattern: RegExp) => {
-    const match = sectionText.match(pattern);
-    if (!match?.[1]) return undefined;
-    return match[1]
-      .split("\n")
-      .map((line) => line.trim())
-      .filter(Boolean)
-      .join("\n")
-      .trim();
-  };
-  const cleanMedicationListEnding = (value: string | undefined) => {
-    if (!value) return undefined;
-    const cleaned = value.replace(/(?:\s*[-:])+\s*$/, "").trim();
-    return cleaned || undefined;
-  };
-  const formatEssSection = (value: string | undefined) => {
-    if (!value) return undefined;
-    const essRatingScores: Record<string, number> = {
-      none: 0,
-      slight: 1,
-      moderate: 2,
-      high: 3,
-    };
-    return value
-      .replace(
-        /(How likely is the patient to doze off in the situations below:)\s*/i,
-        "$1\n",
-      )
-      .replace(/[ \t]+(?=-\s+)/g, "\n")
-      .replace(/[ \t]+(?=SCORE:\s*\d+)/gi, "\n")
-      .replace(/\n{2,}/g, "\n")
-      .split("\n")
-      .map((line) =>
-        line.replace(
-          /:\s*(None|Slight|Moderate|High)\s*$/i,
-          (_match, rating: string) => {
-            const normalizedRating =
-              rating.charAt(0).toUpperCase() + rating.slice(1).toLowerCase();
-            return `: ${normalizedRating} (${essRatingScores[rating.toLowerCase()]})`;
-          },
-        ),
-      )
-      .join("\n")
-      .trim();
-  };
-  const essSection = findSection(
-    /Epworth Sleep Score:\s*([\s\S]*?)\s*Weight Health:/i,
-  );
-  const dateOfBirth = findValue([
-    /\bDate of Birth\s*:\s*(\d{1,2}[/. -]\d{1,2}[/. -](?:\d{2}|\d{4}))\b/i,
-    /\bDOB\s*:\s*(\d{1,2}[/. -]\d{1,2}[/. -](?:\d{2}|\d{4}))\b/i,
-  ]);
-  const gender = findValue([
-    /\bGender\s*:\s*(Female|Male|Non[- ]?binary|Woman|Man|Other|Unknown|Prefer not to (?:answer|say)|Declined|[MFX])\b/i,
-    /\bPatient Sex\s*:\s*(Female|Male|Other|Unknown|[MFX])\b/i,
-  ]);
-  const medications = findSection(
-    /Active Medications:\s*(?:The patient is currently taking the following medications:\s*)?([\s\S]*?)\s*Medication Allergies:/i,
-  );
-  const weight = findValue([
-    /\b(?:weight|wt)\b\s*[:=-]?\s*(\d{2,4}(?:\.\d+)?\s*(?:kg|kgs|kilograms|lb|lbs|pounds))\b/i,
-    /\b(?:weight|wt)\b\s*[:=-]?\s*(\d{2,4}(?:\.\d+)?)\b/i,
-  ]);
-
-  return {
-    name: findValue([
-      /\bName\s*:\s*([\s\S]{1,100}?)\s+Date of Birth\s*:/i,
-      /\bPatient Name\s*:\s*([\s\S]{1,100}?)\s+(?:DOB|Gender)\s*:/i,
-    ]),
-    age:
-      findValue([/\bPatient Age\s*:\s*(\d{1,3})\b/i]) ||
-      calculateAgeFromDateOfBirth(dateOfBirth),
-    gender: gender?.toLowerCase(),
-    height: findValue([
-      /\b(?:height|ht)\b\s*[:=-]?\s*(\d{1,2}\s*(?:ft|feet|foot|')\s*\d{1,2}(?:\.\d+)?\s*(?:inches|inch|in|")?)/i,
-      /\b(?:height|ht)\b\s*[:=-]?\s*(\d{2,3}(?:\.\d+)?\s*(?:cm|centimeters|inches|inch|in|"))/i,
-      /\b(?:height|ht)\b\s*[:=-]?\s*(\d(?:\.\d{1,2})\s*(?:m|meters|metres))\b/i,
-    ]),
-    weight: formatImportedWeight(weight),
-    bmi: findValue([
-      /\b(?:body mass index|bmi)\b\s*[:=-]?\s*(\d{1,2}(?:\.\d+)?)\b/i,
-    ]),
-    meds: cleanMedicationListEnding(medications),
-    allergies: findSection(
-      /Medication Allergies:\s*(?:The patient is allergic to the following medications:\s*)?([\s\S]*?)\s*Past Medical History:/i,
-    ),
-    pastMedicalHistory: findSection(
-      /Past Medical History:\s*(?:The patient (?:has|reports) the following (?:past )?medical history:\s*)?([\s\S]*?)(?=\s*(?:Past Surgical History|Surgical History|Sleep Questionnaire|Patient reports the following social history|Social History|Family History|Patient has had a sleep study|Active Medications|$))/i,
-    ),
-    sleepQuestionnaire: findSection(
-      /Sleep Questionnaire:\s*([\s\S]*?)\s*Epworth Sleep Score:/i,
-    ),
-    ess:
-      formatEssSection(essSection) ||
-      findValue([
-        /\bEpworth(?: Sleepiness)? Score\b\s*[:=-]?\s*(\d{1,2})\b/i,
-      ]),
-    familyHistory: findSection(
-      /Family History:\s*([\s\S]*?)\s*Patient has had a sleep study/i,
-    ),
-    socialHistory: findSection(
-      /Patient reports the following social history:\s*([\s\S]*?)\s*Family History:/i,
-    ),
-  };
-}
-
-function resolveMeasurementTokens(
-  content: string,
-  measurements: PdfMeasurements | null,
-  forHtml = false,
-) {
-  if (!measurements) return content;
-  const fieldValue = (value: string | undefined, fallback: string) =>
-    value ? (forHtml ? plainTextToHtml(value) : value) : fallback;
-  return content
-    .replace(/\.cpap\b/gi, fieldValue(measurements.cpap, ".cpap"))
-    .replace(/\.hst\b/gi, fieldValue(measurements.hst, ".hst"))
-    .replace(
-      /\.sleepquestionnaire\b/gi,
-      fieldValue(measurements.sleepQuestionnaire, ".sleepquestionnaire"),
-    )
-    .replace(
-      /\.familyhistory\b/gi,
-      fieldValue(measurements.familyHistory, ".familyhistory"),
-    )
-    .replace(
-      /\.socialhistory\b/gi,
-      fieldValue(measurements.socialHistory, ".socialhistory"),
-    )
-    .replace(
-      /\.pastmedicalhistory\b/gi,
-      fieldValue(measurements.pastMedicalHistory, ".pastmedicalhistory"),
-    )
-    .replace(/\.name\b/gi, fieldValue(measurements.name, ".name"))
-    .replace(/\.age\b/gi, fieldValue(measurements.age, ".age"))
-    .replace(/\.gender\b/gi, fieldValue(measurements.gender, ".gender"))
-    .replace(/\.height\b/gi, fieldValue(measurements.height, ".height"))
-    .replace(/\.weight\b/gi, fieldValue(measurements.weight, ".weight"))
-    .replace(/\.bmi\b/gi, fieldValue(measurements.bmi, ".bmi"))
-    .replace(/\.meds\b/gi, fieldValue(measurements.meds, ".meds"))
-    .replace(
-      /\.allergies\b/gi,
-      fieldValue(measurements.allergies, ".allergies"),
-    )
-    .replace(/\.ess\b/gi, fieldValue(measurements.ess, ".ess"));
-}
-
-function formatDuration(totalSeconds: number) {
-  const minutes = Math.floor(totalSeconds / 60);
-  const seconds = totalSeconds % 60;
-  return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
-}
-
-function resampleAudio(
-  input: Float32Array,
-  sourceRate: number,
-  targetRate = 16000,
-) {
-  if (sourceRate === targetRate) return input;
-  const ratio = sourceRate / targetRate;
-  const outputLength = Math.max(1, Math.round(input.length / ratio));
-  const output = new Float32Array(outputLength);
-  for (let outputIndex = 0; outputIndex < outputLength; outputIndex += 1) {
-    const sourceStart = Math.floor(outputIndex * ratio);
-    const sourceEnd = Math.min(
-      input.length,
-      Math.max(sourceStart + 1, Math.floor((outputIndex + 1) * ratio)),
-    );
-    let total = 0;
-    for (
-      let sourceIndex = sourceStart;
-      sourceIndex < sourceEnd;
-      sourceIndex += 1
-    ) {
-      total += input[sourceIndex];
-    }
-    output[outputIndex] = total / (sourceEnd - sourceStart);
-  }
-  return output;
-}
-
-function encodePcm16Wav(audio: Float32Array, sampleRate = 16000) {
-  const buffer = new ArrayBuffer(44 + audio.length * 2);
-  const view = new DataView(buffer);
-  const writeText = (offset: number, value: string) => {
-    for (let index = 0; index < value.length; index += 1) {
-      view.setUint8(offset + index, value.charCodeAt(index));
-    }
-  };
-
-  writeText(0, "RIFF");
-  view.setUint32(4, 36 + audio.length * 2, true);
-  writeText(8, "WAVE");
-  writeText(12, "fmt ");
-  view.setUint32(16, 16, true);
-  view.setUint16(20, 1, true);
-  view.setUint16(22, 1, true);
-  view.setUint32(24, sampleRate, true);
-  view.setUint32(28, sampleRate * 2, true);
-  view.setUint16(32, 2, true);
-  view.setUint16(34, 16, true);
-  writeText(36, "data");
-  view.setUint32(40, audio.length * 2, true);
-
-  for (let index = 0; index < audio.length; index += 1) {
-    const sample = Math.max(-1, Math.min(1, audio[index]));
-    view.setInt16(
-      44 + index * 2,
-      sample < 0 ? sample * 0x8000 : sample * 0x7fff,
-      true,
-    );
-  }
-  return buffer;
-}
-
-function cleanWhisperTranscript(text: string) {
-  const cleaned = text
-    .replace(
-      /[\[(]\s*(?:silence|blank audio|no speech|noise|music|inaudible|clapping|applause|clicking|clicing|typing|sighing|scoffs?|whooshing|whoosing|coughs?|sh+h+)\s*[\])]/gi,
-      " ",
-    )
-    .replace(/\bsh+h+\b[.!?,]*/gi, " ")
-    .replace(
-      /\s*(?:thank you(?:\s+for\s+(?:watching|listening))?|thanks\s+for\s+(?:watching|listening))[.!?]*\s*$/gi,
-      " ",
-    )
-    .replace(
-      /\b(?:subtitles?|captions?)\s+(?:by|provided\s+by)\s+(?:the\s+)?amara(?:\.org|\s+org)?(?:\s+community)?\b/gi,
-      " ",
-    )
-    .replace(
-      /\b(?:subtitles?|captions?)\s+(?:by|provided\s+by)\s+gettranscribed(?:\.com|\s+com)?\b/gi,
-      " ",
-    )
-    .replace(
-      /\btranscription\s+by\s+eso\s+translation(?:\s+by)?(?:\s*[—–-])?/gi,
-      " ",
-    )
-    .replace(
-      /\b(?:transcription|transcribed|subtitles?|captions?)\s+(?:by|provided\s+by)\s+(?:castingwords(?:\.com|\s+com)?|eso\s+translation)\b(?:\s+by\s*[—–-]?)?/gi,
-      " ",
-    )
-    .replace(/[.!?;:]+/g, " ")
-    .replace(/(?:\s*,\s*){2,}/g, ", ")
-    .replace(/\s*,\s*/g, ", ")
-    .replace(/,\s*$/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
-  return collapseRepeatedWhisperPhrases(cleaned);
-}
-
-function collapseRepeatedWhisperPhrases(text: string) {
-  const words = text.split(/\s+/).filter(Boolean);
-  const collapsed: string[] = [];
-  let index = 0;
-
-  while (index < words.length) {
-    let repeatedPhraseLength = 0;
-    let repeatedPhraseCount = 0;
-    const maxPhraseLength = Math.min(5, Math.floor((words.length - index) / 3));
-
-    for (let phraseLength = 1; phraseLength <= maxPhraseLength; phraseLength += 1) {
-      const phrase = words
-        .slice(index, index + phraseLength)
-        .map((word) => word.toLocaleLowerCase());
-      let repeatCount = 1;
-
-      while (index + (repeatCount + 1) * phraseLength <= words.length) {
-        const candidate = words
-          .slice(
-            index + repeatCount * phraseLength,
-            index + (repeatCount + 1) * phraseLength,
-          )
-          .map((word) => word.toLocaleLowerCase());
-        if (!candidate.every((word, wordIndex) => word === phrase[wordIndex])) {
-          break;
-        }
-        repeatCount += 1;
-      }
-
-      if (repeatCount >= 3) {
-        repeatedPhraseLength = phraseLength;
-        repeatedPhraseCount = repeatCount;
-        break;
-      }
-    }
-
-    if (repeatedPhraseCount >= 3) {
-      collapsed.push(...words.slice(index, index + repeatedPhraseLength));
-      index += repeatedPhraseLength * repeatedPhraseCount;
-    } else {
-      collapsed.push(words[index]);
-      index += 1;
-    }
-  }
-
-  return collapsed.join(" ");
-}
+import type { Template, Quicktext, VocabularyItem, DictationEngine, DockPosition, PdfFieldToken } from "./lib/types";
+import { storageKeys, legacyPatientDataStorageKeys, parseDockPosition, formatSyncTime } from "./lib/library";
+import { plainTextToHtml } from "./lib/html";
+import { pdfFieldTokens, resolveMeasurementTokens } from "./lib/pdf";
+import { referralTokenPattern } from "./lib/referral-tokens";
+import { useDotPhraseHighlight } from "./hooks/use-dot-phrase-highlight";
+import { formatDuration } from "./lib/dictation";
 
 export default function Home() {
-  const [note, setNote] = useState("");
-  const [noteHtml, setNoteHtml] = useState("");
-  const [noteCopied, setNoteCopied] = useState(true);
+  const editor = useNoteEditor();
+  const { note, noteCopied, currentToken, activeFormats, setNoteCopied, noteRef, lastSelectionRef, syncEditorState, rememberSelection, getCaretToken, updateEditorSelectionState, insertEditorText, setEditorText } = editor;
   const [activePanel, setActivePanel] = useState<
     "quicktext" | "templates" | "vocabulary"
   >("templates");
   const [search, setSearch] = useState("");
-  const [quicktexts, setQuicktexts] = useState(starterQuicktexts);
-  const [templates, setTemplates] = useState<Template[]>([]);
-  const [templatesReady, setTemplatesReady] = useState(false);
-  const [templateStorageStatus, setTemplateStorageStatus] =
-    useState("Loading protected copy");
-  const [vocabulary, setVocabulary] = useState<VocabularyItem[]>([]);
-  const [writingToolsReady, setWritingToolsReady] = useState(false);
-  const [writingToolsStorageStatus, setWritingToolsStorageStatus] =
-    useState("Loading shared copy");
-  const [sharedStorageStatus, setSharedStorageStatus] =
-    useState<SharedStorageStatus | null>(null);
-  const [syncRefreshing, setSyncRefreshing] = useState(false);
-  const [syncConflictNotice, setSyncConflictNotice] = useState("");
   const [showSyncDashboard, setShowSyncDashboard] = useState(false);
   const [showSystemCheck, setShowSystemCheck] = useState(false);
   const [systemCheckRefreshing, setSystemCheckRefreshing] = useState(false);
-  const [pdfMeasurements, setPdfMeasurements] =
-    useState<PdfMeasurements | null>(null);
-  const [pdfStatus, setPdfStatus] = useState(
-    "Choose a PDF to extract intake and sleep fields",
-  );
-  const [papPdfStatus, setPapPdfStatus] = useState(
-    "Choose a PAP compliance PDF to prepare .cpap",
-  );
-  const [hstStatus, setHstStatus] = useState(
-    "Paste HST results to prepare .hst",
-  );
-  const [showHstPaste, setShowHstPaste] = useState(false);
-  const [hstPasteText, setHstPasteText] = useState("");
-  const [deletePdfAfterScan, setDeletePdfAfterScan] = useState(true);
-  const [isScanningPdf, setIsScanningPdf] = useState(false);
-  const [isRecording, setIsRecording] = useState(false);
-  const [dictationEngine, setDictationEngine] =
-    useState<DictationEngine>("whisper");
-  const [microphones, setMicrophones] = useState<MicrophoneOption[]>([]);
-  const [selectedMicrophoneId, setSelectedMicrophoneId] = useState("default");
   const [dockCollapsed, setDockCollapsed] = useState(true);
   const [dockPosition, setDockPosition] = useState<DockPosition | null>(null);
   const hasCustomDockPosition = dockPosition !== null;
   const [dockDragging, setDockDragging] = useState(false);
-  const [microphoneTestState, setMicrophoneTestState] =
-    useState<MicrophoneTestState>("idle");
-  const [microphoneLevel, setMicrophoneLevel] = useState(0);
-  const [microphoneTestMessage, setMicrophoneTestMessage] = useState(
-    "Test your microphone before dictating",
-  );
-  const [elapsed, setElapsed] = useState(0);
-  const [status, setStatus] = useState("Ready");
   const [toast, setToast] = useState("");
+  const { quicktexts, templates, templatesReady, templateStorageStatus, vocabulary, writingToolsReady, writingToolsStorageStatus, sharedStorageStatus, syncRefreshing, syncConflictNotice, refreshSharedLibraryRef, saveWritingTools, saveTemplates } = useSharedLibrary(setToast);
   const [showQuicktextForm, setShowQuicktextForm] = useState(false);
   const [editingQuicktext, setEditingQuicktext] =
     useState<Quicktext | null>(null);
@@ -1466,82 +51,34 @@ export default function Home() {
   const [showVocabularyForm, setShowVocabularyForm] = useState(false);
   const [editingVocabulary, setEditingVocabulary] =
     useState<VocabularyItem | null>(null);
-  const [lastRecognizedPhrase, setLastRecognizedPhrase] = useState("");
   const [learningHeard, setLearningHeard] = useState("");
-  const [interimText, setInterimText] = useState("");
-  const [speechSupported, setSpeechSupported] = useState(true);
-  const [whisperSupported, setWhisperSupported] = useState(true);
-  const [whisperReady, setWhisperReady] = useState(false);
-  const [whisperProgress, setWhisperProgress] = useState(0);
-  const [whisperInstallStatus, setWhisperInstallStatus] =
-    useState<WhisperInstallStatus>({
-      status: "checking",
-      installed: false,
-      message: "Checking Whisper on this computer.",
-    });
-  const [whisperUpdatePromptDismissed, setWhisperUpdatePromptDismissed] =
-    useState(false);
-  const [currentToken, setCurrentToken] = useState("");
-  const [activeFormats, setActiveFormats] = useState({
-    bold: false,
-    underline: false,
-  });
-  const recognitionRef = useRef<Recognition | null>(null);
-  const templatesUpdatedAtRef = useRef(0);
-  const writingToolsUpdatedAtRef = useRef(0);
-  const templateBaseRef = useRef<TemplateVaultPayload | null>(null);
-  const writingToolsBaseRef = useRef<WritingToolsVaultPayload | null>(null);
-  const refreshSharedLibraryRef = useRef<
-    ((showFeedback?: boolean) => Promise<void>) | null
-  >(null);
-  const whisperLoadPromiseRef = useRef<Promise<void> | null>(null);
-  const whisperResultHandlerRef = useRef<
-    (text: string, session: number) => void
-  >(() => undefined);
-  const whisperStreamRef = useRef<MediaStream | null>(null);
-  const whisperAudioContextRef = useRef<AudioContext | null>(null);
-  const whisperSourceRef = useRef<MediaStreamAudioSourceNode | null>(null);
-  const whisperProcessorRef = useRef<ScriptProcessorNode | null>(null);
-  const whisperMuteRef = useRef<GainNode | null>(null);
-  const whisperChunksRef = useRef<Float32Array[]>([]);
-  const whisperSampleCountRef = useRef(0);
-  const whisperSampleRateRef = useRef(16000);
-  const whisperLastVoiceAtRef = useRef(0);
-  const whisperHasSpeechRef = useRef(false);
-  const whisperJobIdRef = useRef(0);
-  const whisperPendingJobsRef = useRef(0);
-  const whisperSessionRef = useRef(0);
-  const whisperSegmentRef = useRef(0);
-  const whisperPreviewInFlightRef = useRef(false);
-  const whisperLastPreviewSampleCountRef = useRef(0);
-  const whisperFinalSequenceRef = useRef(0);
-  const whisperNextCommitRef = useRef(1);
-  const whisperFinalResultsRef = useRef(
-    new Map<number, { text: string; session: number }>(),
-  );
-  const isRecordingRef = useRef(false);
-  const noteRef = useRef<HTMLDivElement | null>(null);
-  const pdfInputRef = useRef<HTMLInputElement | null>(null);
-  const papPdfInputRef = useRef<HTMLInputElement | null>(null);
-  const lastSelectionRef = useRef<Range | null>(null);
+  const [editingGptKey, setEditingGptKey] = useState(false);
+  const [copying, setCopying] = useState(false);
+  const copyingRef = useRef(false);
+  const copyController = useRef<AbortController | null>(null);
+  const { billingBlocked, setBillingBlocked, askGptPermission, allowGptRecording, resetGptPermission, gptReady, setGptReady, whisperConnectionError, invalidateSession, isRecording, dictationEngine, microphones, selectedMicrophoneId, microphoneTestState, microphoneLevel, microphoneTestMessage, elapsed, lastRecognizedPhrase, interimText, speechSupported, whisperSupported, whisperReady, whisperInstallStatus, whisperUpdatePromptDismissed, pendingTranscriptions, startingRecording, status, setDictationEngine, setSelectedMicrophoneId, setElapsed, setLastRecognizedPhrase, setStatus, setWhisperUpdatePromptDismissed, dictationWork, whisperSessionRef, isRecordingRef, stopRecording, toggleRecording, refreshMicrophones, stopMicrophoneTest, startMicrophoneTest, refreshWhisperInstallStatus, installWhisper, restartWhisper } = useDictation(editor, vocabulary, setToast, copyingRef);
+  function resetNoteForPatient() {
+    if (note.trim() && !noteCopied && !window.confirm("This intake is for a different patient. Discard the uncopied note and start the new patient?")) return false;
+    stopRecording();
+    invalidateSession();
+    copyController.current?.abort();
+    setEditorText("");
+    setElapsed(0);
+    setLastRecognizedPhrase("");
+    setLearningHeard("");
+    return true;
+  }
+
+  const pdf = usePdfImports(editor, setToast, () => resetNoteForPatient());
+  const { pdfMeasurements, pdfStatus, papPdfStatus, hstStatus, showHstPaste, setShowHstPaste, hstPasteText, setHstPasteText, isScanningPdf, pdfInputRef, papPdfInputRef, referralInputRef, handleReferralUpload, closeHstPaste, importHstResults, choosePdf, handlePdfUpload, handlePapPdfUpload } = pdf;
   const templateEditorRef = useRef<HTMLDivElement | null>(null);
   const templateSelectionRef = useRef<Range | null>(null);
-  const interimTranscriptRef = useRef("");
-  const shouldRestartRef = useRef(false);
   const dockRef = useRef<HTMLDivElement | null>(null);
   const dockDragRef = useRef<{
     offsetX: number;
     offsetY: number;
     latest: DockPosition;
   } | null>(null);
-  const microphoneTestStreamRef = useRef<MediaStream | null>(null);
-  const microphoneTestContextRef = useRef<AudioContext | null>(null);
-  const microphoneTestSourceRef =
-    useRef<MediaStreamAudioSourceNode | null>(null);
-  const microphoneTestAnimationRef = useRef<number | null>(null);
-  const microphoneTestTimerRef = useRef<number | null>(null);
-  const microphoneTestPeakRef = useRef(0);
-  const microphoneTestSessionRef = useRef(0);
 
   useEffect(() => {
     if (!showTemplateForm) return;
@@ -1554,1945 +91,27 @@ export default function Home() {
     templateSelectionRef.current = null;
   }, [editingTemplate, showTemplateForm]);
 
-  const syncEditorState = useCallback(() => {
-    const editor = noteRef.current;
-    if (!editor) return;
-    setNote(editor.innerText.replace(/\u00a0/g, " "));
-    setNoteHtml(editor.innerHTML);
-    setNoteCopied(false);
-  }, []);
-
-  const rememberSelection = useCallback(() => {
-    const editor = noteRef.current;
-    const selection = window.getSelection();
-    if (!editor || !selection || selection.rangeCount === 0) return;
-    const range = selection.getRangeAt(0);
-    if (editor.contains(range.commonAncestorContainer)) {
-      lastSelectionRef.current = range.cloneRange();
-    }
-  }, []);
-
-  const getCaretToken = useCallback(() => {
-    const editor = noteRef.current;
-    const selection = window.getSelection();
-    if (!editor || !selection || selection.rangeCount === 0) return "";
-    const range = selection.getRangeAt(0);
-    if (!editor.contains(range.commonAncestorContainer) || !range.collapsed) {
-      return "";
-    }
-    if (selection.focusNode?.nodeType !== Node.TEXT_NODE) return "";
-    const beforeCaret =
-      selection.focusNode.textContent?.slice(0, selection.focusOffset) ?? "";
-    return beforeCaret.match(/\.[a-zA-Z]*$/)?.[0] ?? "";
-  }, []);
-
-  const shouldCapitalizeDictationStart = useCallback(() => {
-    const editor = noteRef.current;
-    if (!editor) return true;
-    const selection = window.getSelection();
-    const selectedRange =
-      selection &&
-      selection.rangeCount > 0 &&
-      editor.contains(selection.getRangeAt(0).commonAncestorContainer)
-        ? selection.getRangeAt(0)
-        : lastSelectionRef.current &&
-            editor.contains(lastSelectionRef.current.commonAncestorContainer)
-          ? lastSelectionRef.current
-          : null;
-
-    let precedingText = editor.innerText.replace(/\u00a0/g, " ");
-    if (selectedRange) {
-      try {
-        const precedingRange = document.createRange();
-        precedingRange.selectNodeContents(editor);
-        precedingRange.setEnd(
-          selectedRange.startContainer,
-          selectedRange.startOffset,
-        );
-        precedingText = precedingRange.toString().replace(/\u00a0/g, " ");
-      } catch {
-        // Fall back to the full note when a previously saved range is stale.
-      }
-    }
-
-    return (
-      /^\s*$/.test(precedingText) ||
-      /[.!?]\s*$/.test(precedingText) ||
-      /\n+\s*$/.test(precedingText)
-    );
-  }, []);
-
-  const updateEditorSelectionState = useCallback(() => {
-    rememberSelection();
-    const editor = noteRef.current;
-    const selection = window.getSelection();
-    const selectedRange =
-      editor && selection && selection.rangeCount > 0
-        ? selection.getRangeAt(0)
-        : null;
-
-    if (
-      editor &&
-      selectedRange &&
-      !selectedRange.collapsed &&
-      editor.contains(selectedRange.commonAncestorContainer)
-    ) {
-      setCurrentToken((value) => (value ? "" : value));
-      return;
-    }
-
-    const nextToken = getCaretToken();
-    setCurrentToken((value) => (value === nextToken ? value : nextToken));
-    try {
-      const nextFormats = {
-        bold: document.queryCommandState("bold"),
-        underline: document.queryCommandState("underline"),
-      };
-      setActiveFormats((value) => {
-        if (
-          value.bold === nextFormats.bold &&
-          value.underline === nextFormats.underline
-        ) {
-          return value;
-        }
-        return nextFormats;
-      });
-    } catch {
-      setActiveFormats((value) =>
-        value.bold || value.underline
-          ? { bold: false, underline: false }
-          : value,
-      );
-    }
-  }, [getCaretToken, rememberSelection]);
-
-  const insertEditorText = useCallback(
-    (content: string, replaceToken = false) => {
-      const editor = noteRef.current;
-      if (!editor) return;
-
-      const selection = window.getSelection();
-      if (!selection) return;
-
-      let range: Range;
-      if (
-        selection.rangeCount > 0 &&
-        editor.contains(selection.getRangeAt(0).commonAncestorContainer)
-      ) {
-        range = selection.getRangeAt(0);
-      } else if (
-        lastSelectionRef.current &&
-        editor.contains(lastSelectionRef.current.commonAncestorContainer)
-      ) {
-        range = lastSelectionRef.current.cloneRange();
-      } else {
-        range = document.createRange();
-        range.selectNodeContents(editor);
-        range.collapse(false);
-      }
-
-      selection.removeAllRanges();
-      selection.addRange(range);
-      editor.focus();
-
-      const token = replaceToken ? getCaretToken() : "";
-      if (
-        token &&
-        selection.focusNode?.nodeType === Node.TEXT_NODE &&
-        selection.focusOffset >= token.length
-      ) {
-        range.setStart(selection.focusNode, selection.focusOffset - token.length);
-      }
-
-      range.deleteContents();
-      const fragment = document.createDocumentFragment();
-      const lines = content.split("\n");
-      let finalNode: Node | null = null;
-      lines.forEach((line, index) => {
-        if (index > 0) {
-          finalNode = document.createElement("br");
-          fragment.appendChild(finalNode);
-        }
-        if (line) {
-          finalNode = document.createTextNode(line);
-          fragment.appendChild(finalNode);
-        }
-      });
-
-      if (!finalNode) {
-        finalNode = document.createTextNode("");
-        fragment.appendChild(finalNode);
-      }
-
-      range.insertNode(fragment);
-      range.setStartAfter(finalNode);
-      range.collapse(true);
-      selection.removeAllRanges();
-      selection.addRange(range);
-      lastSelectionRef.current = range.cloneRange();
-      syncEditorState();
-      setCurrentToken("");
-    },
-    [getCaretToken, syncEditorState],
-  );
-
-  const setEditorText = useCallback((content: string, contentHtml?: string) => {
-    const html = contentHtml || plainTextToHtml(content);
-    setNote(content);
-    setNoteHtml(html);
-    setNoteCopied(!content.trim());
-    if (noteRef.current) noteRef.current.innerHTML = html;
-    lastSelectionRef.current = null;
-    setCurrentToken("");
-  }, []);
-
-  const populateMeasurementTokensInNote = useCallback(
-    (measurements: PdfMeasurements) => {
-      const editor = noteRef.current;
-      if (!editor) return false;
-      const nextHtml = resolveMeasurementTokens(
-        editor.innerHTML,
-        measurements,
-        true,
-      );
-      if (nextHtml === editor.innerHTML) return false;
-      editor.innerHTML = nextHtml;
-      lastSelectionRef.current = null;
-      syncEditorState();
-      return true;
-    },
-    [syncEditorState],
-  );
-
-  function closeHstPaste() {
-    setHstPasteText("");
-    setShowHstPaste(false);
-  }
-
-  function importHstResults(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const intakeName = pdfMeasurements?.name?.trim();
-    if (!intakeName) {
-      setHstStatus("Import the current intake PDF before adding HST results");
-      setToast("HST not imported — current intake name is required");
-      return;
-    }
-
-    const hstName = extractHstPatientName(hstPasteText);
-    if (!hstName) {
-      setHstStatus("No patient name was found in the pasted HST results");
-      setToast("HST not imported — patient name could not be verified");
-      return;
-    }
-
-    if (!patientNamesMatch(intakeName, hstName)) {
-      setHstStatus("HST patient name does not match the current intake form");
-      setToast("Patient name mismatch — HST was not imported");
-      return;
-    }
-
-    const summary = extractHstSummary(hstPasteText);
-    if (!summary) {
-      setHstStatus("No supported HST metrics were found");
-      setToast("No supported HST results found");
-      return;
-    }
-
-    const measurements: PdfMeasurements = { hst: summary };
-    setPdfMeasurements((current) => ({
-      ...(current || {}),
-      ...measurements,
-    }));
-    const populated = populateMeasurementTokensInNote(measurements);
-    setHstStatus(
-      populated
-        ? "HST summary filled into .hst in the note"
-        : "HST summary ready for .hst",
-    );
-    setToast("HST summary is ready");
-    closeHstPaste();
-  }
-
-  async function processPdfFile(
-    file: File,
-    input: HTMLInputElement | null,
-    fileHandle: LocalPdfFileHandle | null,
-    deleteOriginalAfterScan: boolean,
-    importKind: "intake" | "cpap" = "intake",
-  ) {
-    const isPapImport = importKind === "cpap";
-    const updateImportStatus = isPapImport ? setPapPdfStatus : setPdfStatus;
-    const clearInput = () => {
-      if (input) input.value = "";
-    };
-
-    if (
-      file.type !== "application/pdf" &&
-      !file.name.toLowerCase().endsWith(".pdf")
-    ) {
-      clearInput();
-      setToast("Choose a PDF file");
-      return;
-    }
-
-    if (file.size > 25 * 1024 * 1024) {
-      clearInput();
-      setToast("PDF must be smaller than 25 MB");
-      return;
-    }
-
-    setIsScanningPdf(true);
-    updateImportStatus(
-      isPapImport
-        ? "Reading PAP compliance PDF locally..."
-        : "Reading PDF locally...",
-    );
-
-    let pdfBytes: Uint8Array | null = null;
-    let loadingTask: PDFDocumentLoadingTask | null = null;
-    let pdfDocument: PDFDocumentProxy | null = null;
-    let scanSucceeded = false;
-    let successfulStatus = "";
-    let pdfSha256 = "";
-
-    try {
-      pdfBytes = new Uint8Array(await file.arrayBuffer());
-      if (deleteOriginalAfterScan) {
-        const digest = new Uint8Array(
-          await crypto.subtle.digest("SHA-256", pdfBytes),
-        );
-        pdfSha256 = Array.from(digest, (byte) =>
-          byte.toString(16).padStart(2, "0"),
-        ).join("");
-        digest.fill(0);
-      }
-      clearInput();
-
-      const pdfjs = await import("pdfjs-dist");
-      pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
-      loadingTask = pdfjs.getDocument({ data: pdfBytes });
-      pdfDocument = await loadingTask.promise;
-
-      const pageText: string[] = [];
-      for (let pageNumber = 1; pageNumber <= pdfDocument.numPages; pageNumber += 1) {
-        const page = await pdfDocument.getPage(pageNumber);
-        const textContent = await page.getTextContent();
-        pageText.push(
-          textContent.items
-            .map((item) =>
-              "str" in item ? `${item.str}${item.hasEOL ? "\n" : " "}` : "",
-            )
-            .join(""),
-        );
-        page.cleanup();
-      }
-
-      const extractedText = pageText.join(" ");
-      const measurements: PdfMeasurements = isPapImport
-        ? { cpap: extractCpapSummary(extractedText) }
-        : extractPdfMeasurements(extractedText);
-      pageText.fill("");
-      const foundFields = Object.entries(measurements).filter(
-        ([, value]) => Boolean(value),
-      );
-
-      if (foundFields.length === 0) {
-        updateImportStatus(
-          isPapImport
-            ? "No PAP compliance data was found. Image-only reports will need OCR."
-            : "No supported fields were found. Image-only PDFs will need OCR.",
-        );
-        setToast(
-          isPapImport
-            ? "No PAP compliance data found in this PDF"
-            : "No supported fields found in this PDF",
-        );
-        return;
-      }
-
-      setPdfMeasurements((current) => ({
-        ...(current || {}),
-        ...measurements,
-      }));
-      const measurementLines = [
-        measurements.name ? `Name: ${measurements.name}` : null,
-        measurements.age ? `Age: ${measurements.age}` : null,
-        measurements.gender ? `Gender: ${measurements.gender}` : null,
-        measurements.height ? `Height: ${measurements.height}` : null,
-        measurements.weight ? `Weight: ${measurements.weight}` : null,
-        measurements.bmi ? `BMI: ${measurements.bmi}` : null,
-      ].filter((line): line is string => Boolean(line));
-      const populatedTemplateFields =
-        populateMeasurementTokensInNote(measurements);
-      if (
-        !isPapImport &&
-        !populatedTemplateFields &&
-        measurementLines.length > 0
-      ) {
-        const hasExistingNote = Boolean(noteRef.current?.innerText.trim());
-        insertEditorText(
-          `${hasExistingNote ? "\n\n" : ""}MEASUREMENTS FROM PDF\n${measurementLines.join("\n")}`,
-        );
-      }
-      successfulStatus = isPapImport
-        ? populatedTemplateFields
-          ? "PAP compliance summary filled into .cpap in the note"
-          : "PAP compliance summary ready for .cpap"
-        : `${foundFields.length} PDF field${
-            foundFields.length === 1 ? "" : "s"
-          } found and ${
-            populatedTemplateFields
-              ? "filled into the note"
-              : measurementLines.length > 0
-                ? "measurements added to the note"
-                : "ready for dot phrases"
-          }`;
-      scanSucceeded = true;
-      updateImportStatus(successfulStatus);
-      setToast(
-        isPapImport ? "PAP compliance summary is ready" : "PDF fields are ready",
-      );
-    } catch {
-      updateImportStatus(
-        isPapImport
-          ? "This PAP report could not be read. The file was not retained."
-          : "This PDF could not be read. The file was not retained.",
-      );
-      setToast("Unable to read this PDF");
-    } finally {
-      const documentToClean = pdfDocument;
-      const taskToDestroy = loadingTask;
-      const bytesToClear = pdfBytes;
-      clearInput();
-      pdfBytes = null;
-      pdfDocument = null;
-      loadingTask = null;
-      try {
-        bytesToClear?.fill(0);
-      } catch {
-        // PDF.js may transfer and detach this buffer while parsing. A detached
-        // buffer is already inaccessible, so there is nothing left to clear.
-      }
-      await Promise.allSettled([
-        Promise.resolve().then(() => documentToClean?.cleanup()),
-        Promise.resolve().then(() => taskToDestroy?.destroy()),
-      ]);
-      const removeOriginal = fileHandle?.remove?.bind(fileHandle);
-
-      if (scanSucceeded && deleteOriginalAfterScan) {
-        let originalDeleted = false;
-        if (removeOriginal) {
-          try {
-            await removeOriginal();
-            originalDeleted = true;
-          } catch {
-            // The local Downloads verifier below is the fallback when the
-            // browser cannot remove the selected handle itself.
-          }
-        }
-
-        if (!originalDeleted && pdfSha256) {
-          try {
-            const response = await fetch(
-              "http://127.0.0.1:3001/files/delete-uploaded-pdf",
-              {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                  name: file.name,
-                  size: file.size,
-                  sha256: pdfSha256,
-                }),
-              },
-            );
-            originalDeleted = response.ok;
-          } catch {
-            originalDeleted = false;
-          }
-        }
-
-        if (originalDeleted) {
-          updateImportStatus(
-            `${successfulStatus}. Original PDF permanently deleted.`,
-          );
-          setToast(
-            isPapImport
-              ? "PAP summary is ready; original PDF deleted"
-              : "PDF fields are ready; original PDF deleted",
-          );
-        } else {
-          updateImportStatus(
-            `${successfulStatus}. Original PDF could not be deleted.`,
-          );
-          setToast(
-            isPapImport
-              ? "PAP summary is ready, but the original PDF could not be deleted"
-              : "Fields imported, but the original PDF could not be deleted",
-          );
-        }
-      }
-      pdfSha256 = "";
-      setIsScanningPdf(false);
-    }
-  }
-
-  async function choosePdf(importKind: "intake" | "cpap" = "intake") {
-    const deleteAfterScan = deletePdfAfterScan;
-    const picker = (window as PdfPickerWindow).showOpenFilePicker;
-    if (!picker) {
-      if (importKind === "cpap") {
-        papPdfInputRef.current?.click();
-      } else {
-        pdfInputRef.current?.click();
-      }
-      return;
-    }
-
-    try {
-      const [fileHandle] = await picker({
-        multiple: false,
-        types: [
-          {
-            description: "PDF documents",
-            accept: { "application/pdf": [".pdf"] },
-          },
-        ],
-      });
-      if (!fileHandle) return;
-
-      let removableFileHandle: LocalPdfFileHandle | null = null;
-      if (deleteAfterScan) {
-        if (typeof fileHandle.remove === "function") {
-          if (typeof fileHandle.requestPermission === "function") {
-            const permission = await fileHandle.requestPermission({
-              mode: "readwrite",
-            });
-            if (permission === "granted") {
-              removableFileHandle = fileHandle;
-            }
-          } else {
-            removableFileHandle = fileHandle;
-          }
-        }
-      }
-
-      const file = await fileHandle.getFile();
-      await processPdfFile(
-        file,
-        null,
-        removableFileHandle,
-        deleteAfterScan,
-        importKind,
-      );
-    } catch (error) {
-      if (error instanceof DOMException && error.name === "AbortError") return;
-      setToast(
-        importKind === "cpap"
-          ? "The PAP PDF picker could not be opened"
-          : "The PDF picker could not be opened",
-      );
-    }
-  }
-
-  async function handlePdfUpload(event: ChangeEvent<HTMLInputElement>) {
-    const input = event.currentTarget;
-    const file = input.files?.[0];
-    if (!file) return;
-    await processPdfFile(file, input, null, deletePdfAfterScan);
-  }
-
-  async function handlePapPdfUpload(event: ChangeEvent<HTMLInputElement>) {
-    const input = event.currentTarget;
-    const file = input.files?.[0];
-    if (!file) return;
-    await processPdfFile(file, input, null, deletePdfAfterScan, "cpap");
-  }
-
-  const refreshMicrophones = useCallback(async () => {
-    if (!navigator.mediaDevices?.enumerateDevices) return;
-    try {
-      const devices = await navigator.mediaDevices.enumerateDevices();
-      const audioInputs = devices.filter(
-        (device) => device.kind === "audioinput",
-      );
-      setMicrophones(
-        audioInputs.map((device, index) => ({
-          deviceId: device.deviceId,
-          label: device.label || `Microphone ${index + 1}`,
-        })),
-      );
-      setSelectedMicrophoneId((current) => {
-        if (
-          current === "default" ||
-          audioInputs.some((device) => device.deviceId === current)
-        ) {
-          return current;
-        }
-        window.localStorage.setItem(storageKeys.microphoneId, "default");
-        return "default";
-      });
-    } catch {
-      setMicrophones([]);
-    }
-  }, []);
-
-  const releaseMicrophoneTest = useCallback(() => {
-    if (microphoneTestAnimationRef.current !== null) {
-      window.cancelAnimationFrame(microphoneTestAnimationRef.current);
-      microphoneTestAnimationRef.current = null;
-    }
-    if (microphoneTestTimerRef.current !== null) {
-      window.clearTimeout(microphoneTestTimerRef.current);
-      microphoneTestTimerRef.current = null;
-    }
-    microphoneTestSourceRef.current?.disconnect();
-    microphoneTestSourceRef.current = null;
-    microphoneTestStreamRef.current
-      ?.getTracks()
-      .forEach((track) => track.stop());
-    microphoneTestStreamRef.current = null;
-    void microphoneTestContextRef.current?.close();
-    microphoneTestContextRef.current = null;
-  }, []);
-
-  const stopMicrophoneTest = useCallback(
-    (showResult = true) => {
-      const heardSpeech = microphoneTestPeakRef.current >= 8;
-      microphoneTestSessionRef.current += 1;
-      releaseMicrophoneTest();
-      setMicrophoneLevel(0);
-      if (!showResult) {
-        setMicrophoneTestState("idle");
-        setMicrophoneTestMessage("Test your microphone before dictating");
-        return;
-      }
-      setMicrophoneTestState(heardSpeech ? "heard" : "quiet");
-      setMicrophoneTestMessage(
-        heardSpeech
-          ? "Microphone is working"
-          : "No clear sound detected — check the selected microphone",
-      );
-    },
-    [releaseMicrophoneTest],
-  );
-
-  const startMicrophoneTest = useCallback(async () => {
-    if (isRecording) {
-      setToast("Stop dictation before testing the microphone");
-      return;
-    }
-    releaseMicrophoneTest();
-    const testSession = ++microphoneTestSessionRef.current;
-    microphoneTestPeakRef.current = 0;
-    setMicrophoneLevel(0);
-    setMicrophoneTestState("testing");
-    setMicrophoneTestMessage("Speak normally for a few seconds");
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          channelCount: 1,
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-          deviceId:
-            selectedMicrophoneId === "default"
-              ? undefined
-              : { exact: selectedMicrophoneId },
-        },
-        video: false,
-      });
-      if (testSession !== microphoneTestSessionRef.current) {
-        stream.getTracks().forEach((track) => track.stop());
-        return;
-      }
-      await refreshMicrophones();
-      const audioContext = new AudioContext();
-      await audioContext.resume();
-      const source = audioContext.createMediaStreamSource(stream);
-      const analyser = audioContext.createAnalyser();
-      analyser.fftSize = 256;
-      analyser.smoothingTimeConstant = 0.72;
-      source.connect(analyser);
-      microphoneTestStreamRef.current = stream;
-      microphoneTestContextRef.current = audioContext;
-      microphoneTestSourceRef.current = source;
-      const levels = new Uint8Array(analyser.fftSize);
-      const updateLevel = () => {
-        analyser.getByteTimeDomainData(levels);
-        let energy = 0;
-        levels.forEach((sample) => {
-          const centered = (sample - 128) / 128;
-          energy += centered * centered;
-        });
-        const rms = Math.sqrt(energy / levels.length);
-        const level = Math.min(100, Math.round(rms * 360));
-        microphoneTestPeakRef.current = Math.max(
-          microphoneTestPeakRef.current,
-          level,
-        );
-        setMicrophoneLevel(level);
-        microphoneTestAnimationRef.current =
-          window.requestAnimationFrame(updateLevel);
-      };
-      updateLevel();
-      microphoneTestTimerRef.current = window.setTimeout(
-        () => stopMicrophoneTest(true),
-        8000,
-      );
-    } catch (error) {
-      if (testSession !== microphoneTestSessionRef.current) return;
-      releaseMicrophoneTest();
-      setMicrophoneLevel(0);
-      setMicrophoneTestState("failed");
-      setMicrophoneTestMessage(
-        error instanceof DOMException && error.name === "NotAllowedError"
-          ? "Allow microphone access, then test again"
-          : "Microphone test could not start",
-      );
-    }
-  }, [
-    isRecording,
-    refreshMicrophones,
-    releaseMicrophoneTest,
-    selectedMicrophoneId,
-    stopMicrophoneTest,
-  ]);
-
-  useEffect(
-    () => () => {
-      microphoneTestSessionRef.current += 1;
-      releaseMicrophoneTest();
-    },
-    [releaseMicrophoneTest],
-  );
-
-  const persistTemplatesToDisk = useCallback(
-    async (payload: TemplateVaultPayload) => {
-      const response = await fetch(
-        "http://127.0.0.1:3001/config/templates",
-        {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            payload,
-            base: templateBaseRef.current,
-          }),
-        },
-      );
-      if (!response.ok) {
-        throw new Error("The durable template backup could not be updated");
-      }
-      return (await response.json()) as VaultWriteResponse<TemplateVaultPayload>;
-    },
-    [],
-  );
-
-  const persistWritingToolsToDisk = useCallback(
-    async (payload: WritingToolsVaultPayload) => {
-      const response = await fetch(
-        "http://127.0.0.1:3001/config/writing-tools",
-        {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            payload,
-            base: writingToolsBaseRef.current,
-          }),
-        },
-      );
-      if (!response.ok) {
-        throw new Error("The shared writing-tools copy could not be updated");
-      }
-      return (await response.json()) as VaultWriteResponse<WritingToolsVaultPayload>;
-    },
-    [],
-  );
-
-  useEffect(() => {
-    legacyPatientDataStorageKeys.forEach((key) =>
-      window.localStorage.removeItem(key),
-    );
-    const storedQuicktexts = window.localStorage.getItem(storageKeys.quicktexts);
-    const storedTemplates = window.localStorage.getItem(storageKeys.templates);
-    const storedTemplateBackup = window.localStorage.getItem(
-      storageKeys.templatesBackup,
-    );
-    const storedTemplatesUpdatedAt = Number(
-      window.localStorage.getItem(storageKeys.templatesUpdatedAt) || 0,
-    );
-    const storedVocabulary = window.localStorage.getItem(storageKeys.vocabulary);
-    const storedWritingToolsUpdatedAt = Number(
-      window.localStorage.getItem(storageKeys.writingToolsUpdatedAt) || 0,
-    );
-    const storedDictationEngine = window.localStorage.getItem(
-      storageKeys.dictationEngine,
-    );
-    const storedMicrophoneId = window.localStorage.getItem(
-      storageKeys.microphoneId,
-    );
-    const storedDockCollapsed = window.localStorage.getItem(
-      storageKeys.dictationDockCollapsed,
-    );
-    const storedDockPosition = parseDockPosition(
-      window.localStorage.getItem(storageKeys.dictationDockPosition),
-    );
-    const browserTemplates =
-      parseStoredTemplates(storedTemplates) ||
-      parseStoredTemplates(storedTemplateBackup);
-    void (async () => {
-      let diskPayload: TemplateVaultPayload | null = null;
-      try {
-        const response = await fetch(
-          "http://127.0.0.1:3001/config/templates",
-          { cache: "no-store" },
-        );
-        if (response.ok) {
-          diskPayload = parseTemplateVaultPayload(await response.text());
-        }
-      } catch {
-        diskPayload = null;
-      }
-      templateBaseRef.current = diskPayload;
-
-      const browserPayload: TemplateVaultPayload | null = browserTemplates
-        ? {
-            version: 1,
-            updatedAt:
-              storedTemplatesUpdatedAt > 0
-                ? storedTemplatesUpdatedAt
-                : Date.now(),
-            templates: browserTemplates,
-          }
-        : null;
-      const selectedPayload =
-        diskPayload && browserPayload
-          ? diskPayload.updatedAt >= browserPayload.updatedAt
-            ? diskPayload
-            : browserPayload
-          : diskPayload ||
-            browserPayload || {
-              version: 1 as const,
-              updatedAt: Date.now(),
-              templates: starterTemplates,
-            };
-
-      setTemplates(selectedPayload.templates);
-      setTemplatesReady(true);
-      templatesUpdatedAtRef.current = selectedPayload.updatedAt;
-      const serializedTemplates = JSON.stringify(selectedPayload.templates);
-      window.localStorage.setItem(storageKeys.templates, serializedTemplates);
-      window.localStorage.setItem(
-        storageKeys.templatesBackup,
-        serializedTemplates,
-      );
-      window.localStorage.setItem(
-        storageKeys.templatesUpdatedAt,
-        String(selectedPayload.updatedAt),
-      );
-
-      const diskMatches =
-        diskPayload &&
-        diskPayload.updatedAt === selectedPayload.updatedAt &&
-        JSON.stringify(diskPayload.templates) === serializedTemplates;
-      if (diskMatches) {
-        templateBaseRef.current = selectedPayload;
-        setTemplateStorageStatus("Saved in OneDrive folder");
-      } else {
-        try {
-          const result = await persistTemplatesToDisk(selectedPayload);
-          templateBaseRef.current = result.payload;
-          templatesUpdatedAtRef.current = result.payload.updatedAt;
-          const reconciledTemplates = JSON.stringify(result.payload.templates);
-          setTemplates(result.payload.templates);
-          window.localStorage.setItem(
-            storageKeys.templates,
-            reconciledTemplates,
-          );
-          window.localStorage.setItem(
-            storageKeys.templatesBackup,
-            reconciledTemplates,
-          );
-          window.localStorage.setItem(
-            storageKeys.templatesUpdatedAt,
-            String(result.payload.updatedAt),
-          );
-          setTemplateStorageStatus(
-            result.conflictCount > 0
-              ? "Merged safely; conflicts preserved"
-              : "Saved in OneDrive folder",
-          );
-          if (result.conflictCount > 0) {
-            setSyncConflictNotice(result.message);
-          }
-        } catch {
-          setTemplateStorageStatus("Browser backup only");
-        }
-      }
-    })();
-    const browserQuicktexts = parseStoredQuicktexts(storedQuicktexts);
-    const browserVocabulary = parseStoredVocabulary(storedVocabulary);
-    void (async () => {
-      let diskPayload: WritingToolsVaultPayload | null = null;
-      try {
-        const response = await fetch(
-          "http://127.0.0.1:3001/config/writing-tools",
-          { cache: "no-store" },
-        );
-        if (response.ok) {
-          diskPayload = parseWritingToolsVaultPayload(await response.text());
-        }
-      } catch {
-        diskPayload = null;
-      }
-      writingToolsBaseRef.current = diskPayload;
-
-      const hasBrowserWritingTools =
-        browserQuicktexts !== null || browserVocabulary !== null;
-      const browserPayload: WritingToolsVaultPayload | null =
-        hasBrowserWritingTools
-          ? {
-              version: 1,
-              updatedAt:
-                storedWritingToolsUpdatedAt > 0
-                  ? storedWritingToolsUpdatedAt
-                  : 0,
-              quicktexts: browserQuicktexts ?? starterQuicktexts,
-              vocabulary: browserVocabulary ?? [],
-            }
-          : null;
-
-      let selectedPayload: WritingToolsVaultPayload;
-      if (diskPayload && browserPayload) {
-        selectedPayload =
-          browserPayload.updatedAt === 0
-            ? mergeWritingToolsForMigration(diskPayload, browserPayload)
-            : diskPayload.updatedAt >= browserPayload.updatedAt
-              ? diskPayload
-              : browserPayload;
-      } else {
-        selectedPayload =
-          diskPayload ||
-          (browserPayload
-            ? {
-                ...browserPayload,
-                updatedAt:
-                  browserPayload.updatedAt > 0
-                    ? browserPayload.updatedAt
-                    : Date.now(),
-              }
-            : {
-                version: 1,
-                updatedAt: Date.now(),
-                quicktexts: starterQuicktexts,
-                vocabulary: [],
-              });
-      }
-
-      setQuicktexts(selectedPayload.quicktexts);
-      setVocabulary(selectedPayload.vocabulary);
-      setWritingToolsReady(true);
-      writingToolsUpdatedAtRef.current = selectedPayload.updatedAt;
-      const serializedQuicktexts = JSON.stringify(selectedPayload.quicktexts);
-      const serializedVocabulary = JSON.stringify(selectedPayload.vocabulary);
-      window.localStorage.setItem(storageKeys.quicktexts, serializedQuicktexts);
-      window.localStorage.setItem(storageKeys.vocabulary, serializedVocabulary);
-      window.localStorage.setItem(
-        storageKeys.writingToolsUpdatedAt,
-        String(selectedPayload.updatedAt),
-      );
-
-      const diskMatches =
-        diskPayload &&
-        diskPayload.updatedAt === selectedPayload.updatedAt &&
-        JSON.stringify(diskPayload.quicktexts) === serializedQuicktexts &&
-        JSON.stringify(diskPayload.vocabulary) === serializedVocabulary;
-      if (diskMatches) {
-        writingToolsBaseRef.current = selectedPayload;
-        setWritingToolsStorageStatus("Saved in OneDrive folder");
-      } else {
-        try {
-          const result = await persistWritingToolsToDisk(selectedPayload);
-          writingToolsBaseRef.current = result.payload;
-          writingToolsUpdatedAtRef.current = result.payload.updatedAt;
-          setQuicktexts(result.payload.quicktexts);
-          setVocabulary(result.payload.vocabulary);
-          window.localStorage.setItem(
-            storageKeys.quicktexts,
-            JSON.stringify(result.payload.quicktexts),
-          );
-          window.localStorage.setItem(
-            storageKeys.vocabulary,
-            JSON.stringify(result.payload.vocabulary),
-          );
-          window.localStorage.setItem(
-            storageKeys.writingToolsUpdatedAt,
-            String(result.payload.updatedAt),
-          );
-          setWritingToolsStorageStatus(
-            result.conflictCount > 0
-              ? "Merged safely; conflicts preserved"
-              : "Saved in OneDrive folder",
-          );
-          if (result.conflictCount > 0) {
-            setSyncConflictNotice(result.message);
-          }
-        } catch {
-          setWritingToolsStorageStatus("Browser backup only");
-        }
-      }
-    })();
-    setSpeechSupported(
-      Boolean(window.SpeechRecognition || window.webkitSpeechRecognition),
-    );
-    setWhisperSupported(
-      Boolean(navigator.mediaDevices?.getUserMedia && "AudioContext" in window),
-    );
-    if (
-      storedDictationEngine === "whisper" ||
-      storedDictationEngine === "chrome"
-    ) {
-      setDictationEngine(storedDictationEngine);
-    }
-    if (storedMicrophoneId) {
-      setSelectedMicrophoneId(storedMicrophoneId);
-    }
-    if (storedDockCollapsed === "false") {
-      setDockCollapsed(false);
-    }
-    setDockPosition(storedDockPosition);
-    void refreshMicrophones();
-  }, [persistTemplatesToDisk, persistWritingToolsToDisk, refreshMicrophones]);
-
-  useEffect(() => {
-    if (!templatesReady || !writingToolsReady) return;
-
-    let cancelled = false;
-    const refreshSharedLibrary = async (showFeedback = false) => {
-      if (showFeedback) setSyncRefreshing(true);
-      try {
-        const [templateResponse, writingToolsResponse, statusResponse] =
-          await Promise.all([
-          fetch("http://127.0.0.1:3001/config/templates", {
-            cache: "no-store",
-          }),
-          fetch("http://127.0.0.1:3001/config/writing-tools", {
-            cache: "no-store",
-          }),
-          fetch("http://127.0.0.1:3001/config/status", {
-            cache: "no-store",
-          }),
-        ]);
-        if (cancelled) return;
-
-        if (templateResponse.ok) {
-          const payload = parseTemplateVaultPayload(
-            await templateResponse.text(),
-          );
-          if (payload && payload.updatedAt >= templatesUpdatedAtRef.current) {
-            templateBaseRef.current = payload;
-          }
-          if (payload && payload.updatedAt > templatesUpdatedAtRef.current) {
-            const serialized = JSON.stringify(payload.templates);
-            templatesUpdatedAtRef.current = payload.updatedAt;
-            setTemplates(payload.templates);
-            window.localStorage.setItem(storageKeys.templates, serialized);
-            window.localStorage.setItem(
-              storageKeys.templatesBackup,
-              serialized,
-            );
-            window.localStorage.setItem(
-              storageKeys.templatesUpdatedAt,
-              String(payload.updatedAt),
-            );
-            setTemplateStorageStatus("Updated from OneDrive folder");
-          }
-        }
-
-        if (writingToolsResponse.ok) {
-          const payload = parseWritingToolsVaultPayload(
-            await writingToolsResponse.text(),
-          );
-          if (
-            payload &&
-            payload.updatedAt >= writingToolsUpdatedAtRef.current
-          ) {
-            writingToolsBaseRef.current = payload;
-          }
-          if (
-            payload &&
-            payload.updatedAt > writingToolsUpdatedAtRef.current
-          ) {
-            writingToolsUpdatedAtRef.current = payload.updatedAt;
-            setQuicktexts(payload.quicktexts);
-            setVocabulary(payload.vocabulary);
-            window.localStorage.setItem(
-              storageKeys.quicktexts,
-              JSON.stringify(payload.quicktexts),
-            );
-            window.localStorage.setItem(
-              storageKeys.vocabulary,
-              JSON.stringify(payload.vocabulary),
-            );
-            window.localStorage.setItem(
-              storageKeys.writingToolsUpdatedAt,
-              String(payload.updatedAt),
-            );
-            setWritingToolsStorageStatus("Updated from OneDrive folder");
-          }
-        }
-        if (statusResponse.ok) {
-          setSharedStorageStatus(
-            (await statusResponse.json()) as SharedStorageStatus,
-          );
-        }
-        if (showFeedback) setToast("Shared libraries checked");
-      } catch {
-        if (showFeedback) {
-          setToast("Shared libraries could not be checked; browser backups remain");
-        }
-      } finally {
-        if (showFeedback) setSyncRefreshing(false);
-      }
-    };
-    refreshSharedLibraryRef.current = refreshSharedLibrary;
-
-    const refreshWhenVisible = () => {
-      if (document.visibilityState === "visible") {
-        void refreshSharedLibrary();
-      }
-    };
-    const timer = window.setInterval(() => {
-      void refreshSharedLibrary();
-    }, 5000);
-    void refreshSharedLibrary();
-    window.addEventListener("focus", refreshWhenVisible);
-    document.addEventListener("visibilitychange", refreshWhenVisible);
-
-    return () => {
-      cancelled = true;
-      window.clearInterval(timer);
-      window.removeEventListener("focus", refreshWhenVisible);
-      document.removeEventListener("visibilitychange", refreshWhenVisible);
-      refreshSharedLibraryRef.current = null;
-    };
-  }, [templatesReady, writingToolsReady]);
-
-  useEffect(() => {
-    const mediaDevices = navigator.mediaDevices;
-    if (!mediaDevices?.addEventListener) return;
-    mediaDevices.addEventListener("devicechange", refreshMicrophones);
-    return () =>
-      mediaDevices.removeEventListener("devicechange", refreshMicrophones);
-  }, [refreshMicrophones]);
-
-  useEffect(() => {
-    isRecordingRef.current = isRecording;
-  }, [isRecording]);
-
-  useEffect(() => {
-    if (!isRecording) return;
-    const timer = window.setInterval(() => setElapsed((value) => value + 1), 1000);
-    return () => window.clearInterval(timer);
-  }, [isRecording]);
-
   useEffect(() => {
     if (!toast) return;
     const timer = window.setTimeout(() => setToast(""), 2200);
     return () => window.clearTimeout(timer);
   }, [toast]);
 
-  const formatRecognizedSpeech = useCallback(
-    (text: string, capitalizeStart = true) =>
-      applySpokenPunctuation(
-        applyVocabularyCorrections(text, vocabulary),
-        capitalizeStart,
-      ),
-    [vocabulary],
-  );
-
   useEffect(() => {
-    whisperResultHandlerRef.current = (rawText, session) => {
-      if (session !== whisperSessionRef.current) return;
-      const text = cleanWhisperTranscript(rawText);
-      if (!text) return;
-      setLastRecognizedPhrase(text.slice(-240));
-      const formatted = formatRecognizedSpeech(
-        text,
-        shouldCapitalizeDictationStart(),
-      );
-      insertEditorText(`${formatted} `);
-      setInterimText(formatted);
-      window.setTimeout(() => setInterimText(""), 900);
-    };
-  }, [
-    formatRecognizedSpeech,
-    insertEditorText,
-    shouldCapitalizeDictationStart,
-  ]);
-
-  const ensureWhisperWorker = useCallback(() => {
-    if (whisperReady) {
-      return Promise.resolve();
+    const timer = window.setTimeout(() => {
+    const storedDockCollapsed = window.localStorage.getItem(
+      storageKeys.dictationDockCollapsed,
+    );
+    const storedDockPosition = parseDockPosition(
+      window.localStorage.getItem(storageKeys.dictationDockPosition),
+    );
+    if (storedDockCollapsed === "false") {
+      setDockCollapsed(false);
     }
-    if (whisperLoadPromiseRef.current) {
-      return whisperLoadPromiseRef.current;
-    }
-
-    whisperLoadPromiseRef.current = fetch("http://127.0.0.1:3002/", {
-      cache: "no-store",
-    })
-      .then((response) => {
-        if (!response.ok) {
-          throw new Error("The native Whisper service is not ready");
-        }
-        setWhisperReady(true);
-        setWhisperProgress(100);
-      })
-      .catch((error) => {
-        setWhisperReady(false);
-        whisperLoadPromiseRef.current = null;
-        throw error;
-      });
-
-    return whisperLoadPromiseRef.current;
-  }, [whisperReady]);
-
-  const refreshWhisperInstallStatus = useCallback(async () => {
-    try {
-      const response = await fetch(
-        "http://127.0.0.1:3001/whisper/install-status",
-        { cache: "no-store" },
-      );
-      if (!response.ok) throw new Error("Whisper status is unavailable");
-      const payload = (await response.json()) as WhisperInstallStatus;
-      setWhisperInstallStatus(payload);
-    } catch {
-      setWhisperInstallStatus({
-        status: "failed",
-        installed: false,
-        message:
-          "ScribeFlow could not check Whisper. Close and reopen ScribeFlow, then try again.",
-      });
-    }
+    setDockPosition(storedDockPosition);
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, []);
-
-  const installWhisper = useCallback(async () => {
-    setWhisperUpdatePromptDismissed(false);
-    setWhisperInstallStatus({
-      status: "installing",
-      installed: false,
-      message:
-        "Starting the verified Whisper download. Keep ScribeFlow open.",
-    });
-    try {
-      const response = await fetch("http://127.0.0.1:3001/whisper/install", {
-        method: "POST",
-      });
-      if (!response.ok) throw new Error("Whisper installation could not start");
-      const payload = (await response.json()) as WhisperInstallStatus;
-      setWhisperInstallStatus(payload);
-    } catch (error) {
-      setWhisperInstallStatus({
-        status: "failed",
-        installed: false,
-        message:
-          error instanceof Error
-            ? error.message
-            : "Whisper installation could not start",
-      });
-    }
-  }, []);
-
-  useEffect(() => {
-    void refreshWhisperInstallStatus();
-  }, [refreshWhisperInstallStatus]);
-
-  useEffect(() => {
-    if (
-      whisperInstallStatus.status !== "installing" &&
-      whisperInstallStatus.status !== "starting"
-    ) {
-      return;
-    }
-    const timer = window.setInterval(
-      () => void refreshWhisperInstallStatus(),
-      2000,
-    );
-    return () => window.clearInterval(timer);
-  }, [refreshWhisperInstallStatus, whisperInstallStatus.status]);
-
-  useEffect(() => {
-    if (
-      dictationEngine !== "whisper" ||
-      !whisperSupported ||
-      !whisperInstallStatus.installed ||
-      whisperReady
-    ) {
-      return;
-    }
-
-    setStatus("Starting local Whisper");
-    const connect = () => {
-      void ensureWhisperWorker()
-        .then(() => setStatus("Ready · Whisper local"))
-        .catch(() => setStatus("Starting local Whisper"));
-    };
-    connect();
-    const timer = window.setInterval(connect, 3000);
-    return () => window.clearInterval(timer);
-  }, [
-    dictationEngine,
-    ensureWhisperWorker,
-    whisperReady,
-    whisperInstallStatus.installed,
-    whisperSupported,
-  ]);
-
-  useEffect(() => {
-    if (dictationEngine !== "whisper" || whisperReady) return;
-    if (whisperInstallStatus.status === "installing") {
-      setStatus("Installing Whisper locally");
-    } else if (
-      whisperInstallStatus.status === "missing" ||
-      whisperInstallStatus.status === "failed"
-    ) {
-      setStatus("Whisper installation recommended");
-    }
-  }, [dictationEngine, whisperInstallStatus.status, whisperReady]);
-
-  useEffect(() => {
-    if (whisperInstallStatus.status !== "update_available") {
-      setWhisperUpdatePromptDismissed(false);
-    }
-  }, [whisperInstallStatus.status]);
-
-  useEffect(
-    () => () => {
-      whisperProcessorRef.current?.disconnect();
-      whisperSourceRef.current?.disconnect();
-      whisperMuteRef.current?.disconnect();
-      whisperStreamRef.current?.getTracks().forEach((track) => track.stop());
-      void whisperAudioContextRef.current?.close();
-      whisperChunksRef.current.forEach((chunk) => chunk.fill(0));
-      whisperChunksRef.current = [];
-    },
-    [],
-  );
-
-  const transcribeWhisperAudio = useCallback(
-    (audio: Float32Array) => {
-      const wavBuffer = encodePcm16Wav(audio, 16000);
-      audio.fill(0);
-      const wavBytes = new Uint8Array(wavBuffer);
-      const formData = new FormData();
-      formData.append(
-        "file",
-        new Blob([wavBuffer], { type: "audio/wav" }),
-        "dictation.wav",
-      );
-      formData.append("response_format", "json");
-      formData.append("language", "en");
-      formData.append("translate", "false");
-      formData.append("beam_size", "5");
-      formData.append("best_of", "5");
-      formData.append("temperature", "0");
-      formData.append("temperature_inc", "0.2");
-      formData.append("no_speech_thold", "0.6");
-      formData.append("no_timestamps", "true");
-      formData.append("suppress_nst", "true");
-      const specialtyTerms = vocabulary
-        .map((item) => item.replacement.trim())
-        .filter(Boolean)
-        .slice(0, 80);
-      formData.append(
-        "prompt",
-        [
-          "Medical clinical dictation. Preserve medication names, diagnoses, procedures, anatomy, abbreviations, dosages, and measurements.",
-          "Do not add automatic commas. Use one comma only when the speaker explicitly dictates comma.",
-          "Use preferred vocabulary only when it is actually spoken. Do not repeat words or phrases unless the speaker clearly repeats them.",
-          "Never add sign-offs or transcription credits such as thank you, thanks for watching, subtitles by the Amara.org community, captions by GetTranscribed.com, transcription by CastingWords, transcription by ESO Translation, or transcription by ESO Translation by —.",
-          specialtyTerms.length
-            ? `Preferred specialty vocabulary: ${specialtyTerms.join(", ")}.`
-            : "",
-        ]
-          .filter(Boolean)
-          .join(" ")
-          .slice(0, 1800),
-      );
-
-      return fetch("http://127.0.0.1:3002/inference", {
-        method: "POST",
-        body: formData,
-      })
-        .then(async (response) => {
-          const result = (await response.json()) as {
-            text?: string;
-            error?: string;
-          };
-          if (!response.ok) {
-            throw new Error(
-              result.error || "Native Whisper transcription failed",
-            );
-          }
-          return String(result.text || "");
-        })
-        .finally(() => {
-          wavBytes.fill(0);
-        });
-    },
-    [vocabulary],
-  );
-
-  const previewWhisperAudio = useCallback(() => {
-    const chunks = whisperChunksRef.current;
-    const sampleCount = whisperSampleCountRef.current;
-    if (
-      !whisperReady ||
-      !whisperHasSpeechRef.current ||
-      whisperPreviewInFlightRef.current ||
-      sampleCount < whisperSampleRateRef.current * 1.4
-    ) {
-      return;
-    }
-
-    const combined = new Float32Array(sampleCount);
-    let offset = 0;
-    chunks.forEach((chunk) => {
-      combined.set(chunk, offset);
-      offset += chunk.length;
-    });
-    const audio = resampleAudio(
-      combined,
-      whisperSampleRateRef.current,
-      16000,
-    );
-    if (audio !== combined) combined.fill(0);
-
-    const session = whisperSessionRef.current;
-    const segment = whisperSegmentRef.current;
-    ++whisperJobIdRef.current;
-    whisperPreviewInFlightRef.current = true;
-    whisperPendingJobsRef.current += 1;
-    setStatus("Updating live preview · Whisper local");
-
-    void transcribeWhisperAudio(audio)
-      .then((rawText) => {
-        if (
-          session !== whisperSessionRef.current ||
-          segment !== whisperSegmentRef.current ||
-          !isRecordingRef.current
-        ) {
-          return;
-        }
-        const text = cleanWhisperTranscript(rawText);
-        if (!text) return;
-        setInterimText(
-          formatRecognizedSpeech(
-            text,
-            shouldCapitalizeDictationStart(),
-          ),
-        );
-      })
-      .catch(() => {
-        // A final segment still runs after a pause, so a missed preview is harmless.
-      })
-      .finally(() => {
-        whisperPreviewInFlightRef.current = false;
-        whisperPendingJobsRef.current = Math.max(
-          0,
-          whisperPendingJobsRef.current - 1,
-        );
-        if (isRecordingRef.current) {
-          setStatus("Listening · live Whisper preview");
-        } else if (whisperPendingJobsRef.current === 0) {
-          setStatus("Ready · Whisper local");
-        }
-      });
-  }, [
-    formatRecognizedSpeech,
-    shouldCapitalizeDictationStart,
-    transcribeWhisperAudio,
-    whisperReady,
-  ]);
-
-  const flushWhisperAudio = useCallback(() => {
-    const chunks = whisperChunksRef.current;
-    const sampleCount = whisperSampleCountRef.current;
-    const hasSpeech = whisperHasSpeechRef.current;
-    whisperChunksRef.current = [];
-    whisperSampleCountRef.current = 0;
-    whisperHasSpeechRef.current = false;
-    whisperLastVoiceAtRef.current = 0;
-    whisperLastPreviewSampleCountRef.current = 0;
-    whisperSegmentRef.current += 1;
-
-    if (
-      !hasSpeech ||
-      sampleCount < whisperSampleRateRef.current * 0.4 ||
-      !whisperReady
-    ) {
-      chunks.forEach((chunk) => chunk.fill(0));
-      return;
-    }
-
-    const combined = new Float32Array(sampleCount);
-    let offset = 0;
-    chunks.forEach((chunk) => {
-      combined.set(chunk, offset);
-      offset += chunk.length;
-      chunk.fill(0);
-    });
-
-    const audio = resampleAudio(
-      combined,
-      whisperSampleRateRef.current,
-      16000,
-    );
-    if (audio !== combined) combined.fill(0);
-
-    ++whisperJobIdRef.current;
-    const session = whisperSessionRef.current;
-    const finalSequence = ++whisperFinalSequenceRef.current;
-    whisperPendingJobsRef.current += 1;
-    setStatus("Transcribing on this computer");
-
-    const drainFinalResults = () => {
-      while (
-        whisperFinalResultsRef.current.has(whisperNextCommitRef.current)
-      ) {
-        const result = whisperFinalResultsRef.current.get(
-          whisperNextCommitRef.current,
-        );
-        whisperFinalResultsRef.current.delete(whisperNextCommitRef.current);
-        whisperNextCommitRef.current += 1;
-        if (result) {
-          whisperResultHandlerRef.current(result.text, result.session);
-        }
-      }
-    };
-
-    void transcribeWhisperAudio(audio)
-      .then((text) => {
-        whisperFinalResultsRef.current.set(finalSequence, { text, session });
-        drainFinalResults();
-      })
-      .catch((error) => {
-        whisperFinalResultsRef.current.set(finalSequence, {
-          text: "",
-          session,
-        });
-        drainFinalResults();
-        setStatus("Local Whisper unavailable");
-        setToast(
-          error instanceof Error
-            ? error.message
-            : "Native Whisper could not transcribe audio",
-        );
-      })
-      .finally(() => {
-        whisperPendingJobsRef.current = Math.max(
-          0,
-          whisperPendingJobsRef.current - 1,
-        );
-        if (isRecordingRef.current) {
-          setStatus("Listening · Whisper local");
-        } else if (whisperPendingJobsRef.current === 0) {
-          setStatus("Ready · Whisper local");
-        }
-      });
-  }, [transcribeWhisperAudio, whisperReady]);
-
-  const stopChromeRecording = useCallback(() => {
-    shouldRestartRef.current = false;
-    const pendingTranscript = interimTranscriptRef.current.trim();
-    if (pendingTranscript) {
-      setLastRecognizedPhrase(pendingTranscript.slice(-240));
-      insertEditorText(
-        `${formatRecognizedSpeech(
-          pendingTranscript,
-          shouldCapitalizeDictationStart(),
-        )} `,
-      );
-    }
-    interimTranscriptRef.current = "";
-    recognitionRef.current?.stop();
-    setIsRecording(false);
-    setInterimText("");
-    setStatus("Ready");
-  }, [
-    formatRecognizedSpeech,
-    insertEditorText,
-    shouldCapitalizeDictationStart,
-  ]);
-
-  const startChromeRecording = useCallback(async () => {
-    const SpeechRecognition =
-      window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SpeechRecognition) {
-      setSpeechSupported(false);
-      setToast("Live dictation is not supported in this browser");
-      return;
-    }
-
-    let microphoneAccessConfirmed = false;
-    try {
-      const permission = await navigator.permissions?.query({
-        name: "microphone" as PermissionName,
-      });
-      if (permission?.state === "denied") {
-        setIsRecording(false);
-        setStatus("Microphone permission needed");
-        setToast("Allow microphone access in the browser, then try again");
-        return;
-      }
-      microphoneAccessConfirmed = permission?.state === "granted";
-    } catch {
-      // SpeechRecognition will request or report microphone access itself.
-    }
-
-    const localSpeechOptions: SpeechRecognitionOptions = {
-      langs: ["en-US"],
-      processLocally: true,
-    };
-    if (!SpeechRecognition.available || !SpeechRecognition.install) {
-      setStatus("On-device dictation required");
-      setToast("Use current Chrome with the offline English speech pack");
-      return;
-    }
-
-    let useOnDeviceRecognition = false;
-    try {
-      setStatus("Checking offline dictation");
-      const availability =
-        await SpeechRecognition.available(localSpeechOptions);
-
-      if (availability === "available") {
-        useOnDeviceRecognition = true;
-        window.localStorage.setItem(storageKeys.speechPackReady, "true");
-      } else if (
-        availability === "downloadable" ||
-        availability === "downloading"
-      ) {
-        setStatus("Installing offline dictation");
-        setToast("Installing the English pack for on-device dictation");
-        useOnDeviceRecognition =
-          await SpeechRecognition.install(localSpeechOptions);
-        if (useOnDeviceRecognition) {
-          window.localStorage.setItem(storageKeys.speechPackReady, "true");
-        }
-      }
-    } catch {
-      useOnDeviceRecognition = false;
-    }
-
-    if (!useOnDeviceRecognition) {
-      setIsRecording(false);
-      setStatus("Offline dictation unavailable");
-      setToast("Dictation was blocked because on-device recognition is unavailable");
-      return;
-    }
-
-    const recognition = new SpeechRecognition();
-    recognition.continuous = true;
-    recognition.interimResults = true;
-    recognition.lang = "en-US";
-    recognition.processLocally = true;
-    if (window.SpeechRecognitionPhrase && vocabulary.length > 0) {
-      recognition.phrases = vocabulary.map(
-        (item) => new window.SpeechRecognitionPhrase!(item.replacement, 5),
-      );
-    }
-    shouldRestartRef.current = true;
-
-    recognition.onresult = (event) => {
-      let finalTranscript = "";
-      let interimTranscript = "";
-      for (let index = event.resultIndex; index < event.results.length; index += 1) {
-        const result = event.results[index];
-        if (result.isFinal) finalTranscript += result[0].transcript;
-        else interimTranscript += result[0].transcript;
-      }
-      const capitalizeTranscriptStart = shouldCapitalizeDictationStart();
-      if (finalTranscript) {
-        setLastRecognizedPhrase(
-          finalTranscript.replace(/\s+/g, " ").trim().slice(-240),
-        );
-        insertEditorText(
-          `${formatRecognizedSpeech(
-            finalTranscript,
-            capitalizeTranscriptStart,
-          )} `,
-        );
-      }
-      interimTranscriptRef.current = interimTranscript;
-      const visibleTranscript = [finalTranscript, interimTranscript]
-        .filter(Boolean)
-        .join(" ")
-        .trim();
-      if (visibleTranscript) {
-        setInterimText(
-          formatRecognizedSpeech(
-            visibleTranscript,
-            capitalizeTranscriptStart,
-          ),
-        );
-      }
-      if (finalTranscript || interimTranscript) {
-        setStatus("Hearing speech");
-      }
-    };
-
-    recognition.onerror = (event) => {
-      const recognitionError = event.error || "unknown";
-      shouldRestartRef.current = false;
-      setIsRecording(false);
-      interimTranscriptRef.current = "";
-      setInterimText("");
-
-      if (
-        microphoneAccessConfirmed &&
-        (recognitionError === "not-allowed" ||
-          recognitionError === "service-not-allowed")
-      ) {
-        setStatus("Speech service blocked");
-        setToast(
-          "Microphone access is allowed, but speech recognition is blocked in this browser",
-        );
-      } else if (recognitionError === "network") {
-        setStatus("Online speech unavailable");
-        setToast(
-          "Use Chrome 139 or newer to enable private offline dictation",
-        );
-      } else if (
-        recognitionError === "language-not-supported" ||
-        recognitionError === "language-unavailable"
-      ) {
-        window.localStorage.removeItem(storageKeys.speechPackReady);
-        setStatus("Offline speech unavailable");
-        setToast("The English speech pack is missing; start again to reinstall it");
-      } else if (recognitionError === "audio-capture") {
-        setStatus("Microphone unavailable");
-        setToast("Another app may be using the microphone");
-      } else if (recognitionError === "no-speech") {
-        setStatus("Ready");
-        setToast("No speech was detected — try again");
-      } else {
-        setStatus("Dictation unavailable");
-        setToast(event.message || "Unable to start live dictation");
-      }
-    };
-
-    recognition.onend = () => {
-      if (shouldRestartRef.current) {
-        const pendingTranscript = interimTranscriptRef.current.trim();
-        if (pendingTranscript) {
-          insertEditorText(
-            `${formatRecognizedSpeech(
-              pendingTranscript,
-              shouldCapitalizeDictationStart(),
-            )} `,
-          );
-          interimTranscriptRef.current = "";
-        }
-        try {
-          recognition.start();
-          setStatus("Listening on device");
-        } catch {
-          shouldRestartRef.current = false;
-          setIsRecording(false);
-          setInterimText("");
-          setStatus("Ready");
-        }
-      }
-    };
-
-    recognitionRef.current = recognition;
-    try {
-      recognition.start();
-      setElapsed(0);
-      setIsRecording(true);
-      setStatus("Listening on device");
-    } catch {
-      setToast("Unable to start dictation");
-    }
-  }, [
-    formatRecognizedSpeech,
-    insertEditorText,
-    shouldCapitalizeDictationStart,
-    vocabulary,
-  ]);
-
-  const stopWhisperRecording = useCallback(() => {
-    isRecordingRef.current = false;
-    const processor = whisperProcessorRef.current;
-    if (processor) {
-      processor.onaudioprocess = null;
-      processor.disconnect();
-    }
-    whisperProcessorRef.current = null;
-    whisperSourceRef.current?.disconnect();
-    whisperSourceRef.current = null;
-    whisperMuteRef.current?.disconnect();
-    whisperMuteRef.current = null;
-    whisperStreamRef.current?.getTracks().forEach((track) => track.stop());
-    whisperStreamRef.current = null;
-    void whisperAudioContextRef.current?.close();
-    whisperAudioContextRef.current = null;
-    flushWhisperAudio();
-    setIsRecording(false);
-    setInterimText("");
-    setStatus(
-      whisperPendingJobsRef.current > 0
-        ? "Finishing local transcription"
-        : "Ready · Whisper local",
-    );
-  }, [flushWhisperAudio]);
-
-  const startWhisperRecording = useCallback(async () => {
-    if (!whisperSupported) {
-      setToast("Local Whisper needs current Chrome with WebGPU enabled");
-      return;
-    }
-
-    try {
-      setStatus(
-        whisperReady
-          ? "Starting local microphone"
-          : `Loading local Whisper${whisperProgress ? ` · ${whisperProgress}%` : ""}`,
-      );
-      await ensureWhisperWorker();
-
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          channelCount: 1,
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-          deviceId:
-            selectedMicrophoneId === "default"
-              ? undefined
-              : { exact: selectedMicrophoneId },
-        },
-        video: false,
-      });
-      await refreshMicrophones();
-      const audioContext = new AudioContext({ sampleRate: 16000 });
-      await audioContext.resume();
-      const source = audioContext.createMediaStreamSource(stream);
-      const processor = audioContext.createScriptProcessor(4096, 1, 1);
-      const mute = audioContext.createGain();
-      mute.gain.value = 0;
-      source.connect(processor);
-      processor.connect(mute);
-      mute.connect(audioContext.destination);
-
-      whisperStreamRef.current = stream;
-      whisperAudioContextRef.current = audioContext;
-      whisperSourceRef.current = source;
-      whisperProcessorRef.current = processor;
-      whisperMuteRef.current = mute;
-      whisperSampleRateRef.current = audioContext.sampleRate;
-      whisperChunksRef.current = [];
-      whisperSampleCountRef.current = 0;
-      whisperHasSpeechRef.current = false;
-      whisperLastVoiceAtRef.current = 0;
-      whisperLastPreviewSampleCountRef.current = 0;
-      whisperSegmentRef.current += 1;
-
-      processor.onaudioprocess = (event) => {
-        const input = event.inputBuffer.getChannelData(0);
-        let energy = 0;
-        for (let index = 0; index < input.length; index += 1) {
-          energy += input[index] * input[index];
-        }
-        const rms = Math.sqrt(energy / input.length);
-        const now = Date.now();
-        if (rms >= 0.012) {
-          whisperHasSpeechRef.current = true;
-          whisperLastVoiceAtRef.current = now;
-        }
-        if (!whisperHasSpeechRef.current) return;
-
-        const chunk = new Float32Array(input);
-        whisperChunksRef.current.push(chunk);
-        whisperSampleCountRef.current += chunk.length;
-        const secondsBuffered =
-          whisperSampleCountRef.current / whisperSampleRateRef.current;
-        const silenceMilliseconds =
-          now - whisperLastVoiceAtRef.current;
-        const shouldFlush =
-          secondsBuffered >= 15 ||
-          (secondsBuffered >= 0.7 && silenceMilliseconds >= 900);
-
-        if (shouldFlush) {
-          flushWhisperAudio();
-        } else if (
-          secondsBuffered >= 1.4 &&
-          whisperSampleCountRef.current -
-            whisperLastPreviewSampleCountRef.current >=
-            whisperSampleRateRef.current * 2.5
-        ) {
-          whisperLastPreviewSampleCountRef.current =
-            whisperSampleCountRef.current;
-          previewWhisperAudio();
-        }
-      };
-
-      setElapsed(0);
-      isRecordingRef.current = true;
-      setIsRecording(true);
-      setStatus("Listening · Whisper local");
-    } catch (error) {
-      whisperStreamRef.current?.getTracks().forEach((track) => track.stop());
-      whisperStreamRef.current = null;
-      setIsRecording(false);
-      setStatus("Local Whisper unavailable");
-      setToast(
-        error instanceof DOMException && error.name === "NotAllowedError"
-          ? "Allow microphone access in Chrome, then try again"
-          : error instanceof DOMException &&
-              error.name === "OverconstrainedError"
-            ? "That microphone is unavailable; choose another input"
-          : error instanceof Error
-            ? error.message
-            : "Unable to start local Whisper",
-      );
-    }
-  }, [
-    ensureWhisperWorker,
-    flushWhisperAudio,
-    previewWhisperAudio,
-    whisperProgress,
-    whisperReady,
-    whisperSupported,
-    refreshMicrophones,
-    selectedMicrophoneId,
-  ]);
-
-  const stopRecording = useCallback(() => {
-    if (dictationEngine === "whisper") stopWhisperRecording();
-    else stopChromeRecording();
-  }, [dictationEngine, stopChromeRecording, stopWhisperRecording]);
-
-  const startRecording = useCallback(() => {
-    if (microphoneTestState === "testing") {
-      stopMicrophoneTest(false);
-    }
-    if (dictationEngine === "whisper") void startWhisperRecording();
-    else void startChromeRecording();
-  }, [
-    dictationEngine,
-    microphoneTestState,
-    startChromeRecording,
-    startWhisperRecording,
-    stopMicrophoneTest,
-  ]);
-
-  const toggleRecording = useCallback(() => {
-    if (isRecording) stopRecording();
-    else startRecording();
-  }, [isRecording, startRecording, stopRecording]);
-
   useEffect(() => {
     const handleShortcut = (event: globalThis.KeyboardEvent) => {
       if (
@@ -3545,7 +164,7 @@ export default function Home() {
   const matchingSuggestions = useMemo(() => {
     if (!currentToken) return [];
     return quicktexts
-      .filter((item) => item.shortcut.startsWith(currentToken.toLowerCase()))
+      .filter((item) => item.shortcut.toLowerCase().startsWith(currentToken.toLowerCase()))
       .slice(0, 3);
   }, [currentToken, quicktexts]);
 
@@ -3575,6 +194,7 @@ export default function Home() {
       if (match) {
         event.preventDefault();
         expandQuicktext(match, true);
+        return;
       }
     }
     if (event.key === "Tab" && matchingSuggestions[0]) {
@@ -3607,6 +227,10 @@ export default function Home() {
     if (hasContent && !window.confirm(warning)) {
       return;
     }
+    pdf.cancelPending();
+    stopRecording();
+    invalidateSession();
+    copyController.current?.abort();
     setEditorText(
       resolveMeasurementTokens(template.content, pdfMeasurements),
       template.contentHtml
@@ -3619,71 +243,6 @@ export default function Home() {
     );
     setToast(`${template.name} applied`);
     window.requestAnimationFrame(() => noteRef.current?.focus());
-  }
-
-  function saveWritingTools(
-    nextQuicktexts: Quicktext[],
-    nextVocabulary: VocabularyItem[],
-  ) {
-    const updatedAt = Date.now();
-    const payload: WritingToolsVaultPayload = {
-      version: 1,
-      updatedAt,
-      quicktexts: nextQuicktexts,
-      vocabulary: nextVocabulary,
-    };
-    writingToolsUpdatedAtRef.current = updatedAt;
-    setQuicktexts(nextQuicktexts);
-    setVocabulary(nextVocabulary);
-    setWritingToolsReady(true);
-    window.localStorage.setItem(
-      storageKeys.quicktexts,
-      JSON.stringify(nextQuicktexts),
-    );
-    window.localStorage.setItem(
-      storageKeys.vocabulary,
-      JSON.stringify(nextVocabulary),
-    );
-    window.localStorage.setItem(
-      storageKeys.writingToolsUpdatedAt,
-      String(updatedAt),
-    );
-    setWritingToolsStorageStatus("Syncing to Documents...");
-    void persistWritingToolsToDisk(payload)
-      .then((result) => {
-        writingToolsBaseRef.current = result.payload;
-        writingToolsUpdatedAtRef.current = result.payload.updatedAt;
-        setQuicktexts(result.payload.quicktexts);
-        setVocabulary(result.payload.vocabulary);
-        window.localStorage.setItem(
-          storageKeys.quicktexts,
-          JSON.stringify(result.payload.quicktexts),
-        );
-        window.localStorage.setItem(
-          storageKeys.vocabulary,
-          JSON.stringify(result.payload.vocabulary),
-        );
-        window.localStorage.setItem(
-          storageKeys.writingToolsUpdatedAt,
-          String(result.payload.updatedAt),
-        );
-        setWritingToolsStorageStatus(
-          result.conflictCount > 0
-            ? "Merged safely; conflicts preserved"
-            : "Saved in OneDrive folder",
-        );
-        if (result.conflictCount > 0) {
-          setSyncConflictNotice(result.message);
-          setToast("Both computers' writing-tool changes were preserved");
-        }
-        void refreshSharedLibraryRef.current?.();
-      })
-      .catch(() => {
-        setWritingToolsStorageStatus("Browser backup only");
-        setToast(
-          "Writing tool saved in browser; shared copy needs the launcher",
-        );
-      });
   }
 
   function saveQuicktexts(nextQuicktexts: Quicktext[]) {
@@ -3830,61 +389,6 @@ export default function Home() {
     setToast("Vocabulary term removed");
   }
 
-  function saveTemplates(nextTemplates: Template[]) {
-    const serializedTemplates = JSON.stringify(nextTemplates);
-    const updatedAt = Date.now();
-    const payload: TemplateVaultPayload = {
-      version: 1,
-      updatedAt,
-      templates: nextTemplates,
-    };
-    templatesUpdatedAtRef.current = updatedAt;
-    setTemplates(nextTemplates);
-    window.localStorage.setItem(
-      storageKeys.templatesBackup,
-      serializedTemplates,
-    );
-    window.localStorage.setItem(storageKeys.templates, serializedTemplates);
-    window.localStorage.setItem(
-      storageKeys.templatesUpdatedAt,
-      String(updatedAt),
-    );
-    setTemplateStorageStatus("Protecting templates...");
-    void persistTemplatesToDisk(payload)
-      .then((result) => {
-        templateBaseRef.current = result.payload;
-        templatesUpdatedAtRef.current = result.payload.updatedAt;
-        const reconciledTemplates = JSON.stringify(result.payload.templates);
-        setTemplates(result.payload.templates);
-        window.localStorage.setItem(
-          storageKeys.templates,
-          reconciledTemplates,
-        );
-        window.localStorage.setItem(
-          storageKeys.templatesBackup,
-          reconciledTemplates,
-        );
-        window.localStorage.setItem(
-          storageKeys.templatesUpdatedAt,
-          String(result.payload.updatedAt),
-        );
-        setTemplateStorageStatus(
-          result.conflictCount > 0
-            ? "Merged safely; conflicts preserved"
-            : "Saved in OneDrive folder",
-        );
-        if (result.conflictCount > 0) {
-          setSyncConflictNotice(result.message);
-          setToast("Both computers' template changes were preserved");
-        }
-        void refreshSharedLibraryRef.current?.();
-      })
-      .catch(() => {
-        setTemplateStorageStatus("Browser backup only");
-        setToast("Template saved in browser; durable backup needs the launcher");
-      });
-  }
-
   function openTemplateForm(template: Template | null = null) {
     setEditingTemplate(template);
     templateSelectionRef.current = null;
@@ -3963,9 +467,8 @@ export default function Home() {
     rememberTemplateSelection();
   }
 
-  function saveTemplate(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const data = new FormData(event.currentTarget);
+  function readTemplateDraft(form: HTMLFormElement) {
+    const data = new FormData(form);
     const name = String(data.get("name") || "").trim();
     const type = String(data.get("type") || "").trim();
     const description = String(data.get("description") || "").trim();
@@ -3976,31 +479,26 @@ export default function Home() {
       templateEditorRef.current?.innerHTML.trim() || plainTextToHtml(content);
     if (!name || !type || !description || !content) {
       setToast("Complete every template field");
-      return;
+      return null;
     }
+    return { name, type, description, content, contentHtml };
+  }
 
-    if (editingTemplate) {
-      saveTemplates(
-        templates.map((template) =>
-          template.id === editingTemplate.id
-            ? { ...template, name, type, description, content, contentHtml }
-            : template,
-        ),
-      );
+  function saveTemplate(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const draft = readTemplateDraft(event.currentTarget);
+    if (!draft) return;
+    const latest = templates.find(template => template.id === editingTemplate?.id);
+    if (editingTemplate && latest &&
+        latest.name === editingTemplate.name && latest.type === editingTemplate.type &&
+        latest.description === editingTemplate.description && latest.content === editingTemplate.content &&
+        latest.contentHtml === editingTemplate.contentHtml) {
+      saveTemplates(templates.map(template => template.id === latest.id ? { ...latest, ...draft } : template));
       setToast("Template updated");
     } else {
-      saveTemplates([
-        ...templates,
-        {
-          id: `template-${Date.now()}`,
-          name,
-          type,
-          description,
-          content,
-          contentHtml,
-        },
-      ]);
-      setToast("Template created");
+      const name = editingTemplate && latest ? `${draft.name} (edited copy)` : draft.name;
+      saveTemplates([...templates, { ...draft, name, id: `template-${crypto.randomUUID()}` }]);
+      setToast(editingTemplate ? "The shared template changed. Your edits were saved as a new template." : "Template created");
     }
 
     setShowTemplateForm(false);
@@ -4008,11 +506,14 @@ export default function Home() {
     templateSelectionRef.current = null;
   }
 
-  function duplicateTemplate(template: Template) {
+  function duplicateTemplate(form: HTMLFormElement | null) {
+    if (!form) return;
+    const draft = readTemplateDraft(form);
+    if (!draft) return;
     const duplicate = {
-      ...template,
-      id: `template-${Date.now()}`,
-      name: `${template.name} copy`,
+      ...draft,
+      id: `template-${crypto.randomUUID()}`,
+      name: `${draft.name} copy`,
     };
     saveTemplates([...templates, duplicate]);
     setEditingTemplate(duplicate);
@@ -4028,45 +529,56 @@ export default function Home() {
   }
 
   async function copyNote() {
+    if (copyingRef.current || startingRecording) return;
+    copyingRef.current = true;
+    setCopying(true);
+    const session = whisperSessionRef.current;
+    const controller = new AbortController();
+    copyController.current = controller;
     try {
-      if ("ClipboardItem" in window && navigator.clipboard.write) {
-        await navigator.clipboard.write([
-          new ClipboardItem({
-            "text/plain": new Blob([note], {
-              type: "text/plain;charset=utf-8",
-            }),
-            "text/html": new Blob([noteHtml || plainTextToHtml(note)], {
-              type: "text/html;charset=utf-8",
-            }),
-          }),
-        ]);
-      } else {
-        await navigator.clipboard.writeText(note);
+      await finishAndCopyNote({
+        signal: controller.signal,
+        finish: async () => {
+          if (isRecordingRef.current || isRecording) stopRecording();
+          await dictationWork.current.finish(session);
+        },
+        isCurrent: () => session === whisperSessionRef.current,
+        read: () => ({ text: noteRef.current?.innerText.replace(/\u00a0/g, " ") || "", html: noteRef.current?.innerHTML || "" }),
+        write: async ({ text, html }) => {
+          try {
+            if (!("ClipboardItem" in window) || !navigator.clipboard.write) throw new Error("Use plain text");
+            await navigator.clipboard.write([new ClipboardItem({
+              "text/plain": new Blob([text], { type: "text/plain" }),
+              "text/html": new Blob([html || plainTextToHtml(text)], { type: "text/html" }),
+            })]);
+          } catch {
+            await navigator.clipboard.writeText(text);
+          }
+        },
+        markCopied: () => { setNoteCopied(true); setToast("Note copied to clipboard"); },
+      });
+    } catch (error) {
+      if (session === whisperSessionRef.current) {
+        setNoteCopied(false);
+        setToast(error instanceof Error ? error.message : "Copy failed. Your note is still here.");
+        dictationWork.current.clearFailures(session);
       }
-    } catch {
-      await navigator.clipboard.writeText(note);
-    }
-    setNoteCopied(true);
-    setToast("Note copied to clipboard");
+    } finally { copyingRef.current = false; setCopying(false); }
   }
 
   function newNote() {
     const warning = noteCopied
       ? "Start a new note? Your current note will be cleared."
       : "This note has not been copied. Start a new note and discard it?";
-    if (note.trim() && !window.confirm(warning)) {
+    if ((note.trim() || isRecording || pendingTranscriptions > 0 || startingRecording) && !window.confirm(warning)) {
       return;
     }
     stopRecording();
-    whisperSessionRef.current += 1;
+    invalidateSession();
+    copyController.current?.abort();
     setEditorText("");
     setElapsed(0);
-    setPdfMeasurements(null);
-    setPdfStatus("Choose a PDF to extract intake and sleep fields");
-    setPapPdfStatus("Choose a PAP compliance PDF to prepare .cpap");
-    setHstStatus("Paste HST results to prepare .hst");
-    setHstPasteText("");
-    setShowHstPaste(false);
+    pdf.reset();
     setLastRecognizedPhrase("");
     setLearningHeard("");
     legacyPatientDataStorageKeys.forEach((key) =>
@@ -4076,13 +588,16 @@ export default function Home() {
   }
 
   function changeDictationEngine(event: ChangeEvent<HTMLSelectElement>) {
+    if (isRecording || startingRecording || pendingTranscriptions > 0 || copying) return;
     const nextEngine = event.currentTarget.value as DictationEngine;
-    if (nextEngine !== "whisper" && nextEngine !== "chrome") return;
+    if (nextEngine !== "whisper" && nextEngine !== "chrome" && nextEngine !== "gpt-transcribe") return;
     stopMicrophoneTest(false);
+    resetGptPermission();
+    setEditingGptKey(false);
     setDictationEngine(nextEngine);
     window.localStorage.setItem(storageKeys.dictationEngine, nextEngine);
     setStatus(
-      nextEngine === "whisper"
+      nextEngine === "gpt-transcribe" ? "Ready · GPT Transcribe" : nextEngine === "whisper"
         ? whisperReady
           ? "Ready · Whisper local"
           : "Loading local Whisper model"
@@ -4218,11 +733,13 @@ export default function Home() {
     } finally {
       setSystemCheckRefreshing(false);
     }
-  }, [refreshMicrophones, refreshWhisperInstallStatus]);
+  }, [refreshMicrophones, refreshWhisperInstallStatus, refreshSharedLibraryRef]);
 
   const wordCount = note.trim() ? note.trim().split(/\s+/).length : 0;
+  const dotPhrases = useMemo(() => [...pdfFieldTokens, ...quicktexts.map(item => item.shortcut)], [quicktexts]);
+  const unfilledDotPhrases = useDotPhraseHighlight(noteRef, note, dotPhrases);
   const activeEngineSupported =
-    dictationEngine === "whisper"
+    dictationEngine === "gpt-transcribe" ? whisperSupported && gptReady && !billingBlocked : dictationEngine === "whisper"
       ? whisperSupported && whisperReady
       : speechSupported;
   const selectedMicrophoneLabel =
@@ -4251,13 +768,13 @@ export default function Home() {
 
   useEffect(() => {
     const warnBeforeUnload = (event: BeforeUnloadEvent) => {
-      if (!note.trim() || noteCopied) return;
+      if ((!note.trim() || noteCopied) && !isRecording && pendingTranscriptions === 0 && !copying) return;
       event.preventDefault();
       event.returnValue = "";
     };
     window.addEventListener("beforeunload", warnBeforeUnload);
     return () => window.removeEventListener("beforeunload", warnBeforeUnload);
-  }, [note, noteCopied]);
+  }, [note, noteCopied, isRecording, pendingTranscriptions, copying]);
 
   return (
     <main className="app-shell">
@@ -4273,12 +790,12 @@ export default function Home() {
         </div>
         <div className="privacy-badge">
           <span className="privacy-dot" aria-hidden="true" />
-          Local only — nothing leaves this device
+          {dictationEngine === "gpt-transcribe" ? "Dictation audio is sent to OpenAI" : "Dictation stays on this device"} · Library syncs through OneDrive
         </div>
         <div className="top-actions">
           <label
             className="topbar-microphone-picker"
-            title="Microphone used for local dictation"
+            title="Dictation microphone"
           >
             <span>Mic</span>
             <select
@@ -4297,6 +814,26 @@ export default function Home() {
                 ))}
             </select>
           </label>
+                    <label className="topbar-microphone-picker topbar-engine-picker">
+                      <span>Engine</span>
+                      <select
+                        value={dictationEngine}
+                        onChange={changeDictationEngine}
+                        disabled={isRecording || startingRecording || pendingTranscriptions > 0 || copying}
+                        aria-label="Dictation engine"
+                      >
+                        <option value="whisper">
+                          Whisper (local)
+                        </option>
+                        <option value="chrome">Chrome offline</option>
+                        <option value="gpt-transcribe">GPT Transcribe</option>
+                      </select>
+                    </label>
+          {dictationEngine === "gpt-transcribe" && gptReady && (
+            <button className="button subtle" type="button" aria-label="Manage OpenAI API key"
+              aria-expanded={editingGptKey} disabled={isRecording || startingRecording || pendingTranscriptions > 0 || copying}
+              onClick={() => setEditingGptKey(open => !open)}>API key</button>
+          )}
           <button
             className={`sync-status-button system-status-button ${
               systemIssueCount > 0 ? "has-attention" : ""
@@ -4358,9 +895,9 @@ export default function Home() {
             className="button primary"
             type="button"
             onClick={copyNote}
-            disabled={!note.trim()}
+            disabled={copying || startingRecording || (!note.trim() && !isRecording && pendingTranscriptions === 0)}
           >
-            Copy note
+            {copying ? "Finishing dictation and copying…" : isRecording || pendingTranscriptions > 0 ? "Finish dictation and copy" : "Copy note"}
           </button>
         </div>
       </header>
@@ -4384,7 +921,7 @@ export default function Home() {
                         ? "Whisper needs attention"
                         : "Whisper is recommended"}
               </strong>
-              <span>{whisperInstallStatus.message}</span>
+              <span>{whisperConnectionError || whisperInstallStatus.message}</span>
             </div>
             {!whisperInstallStatus.installed &&
               whisperInstallStatus.status !== "installing" &&
@@ -4402,13 +939,22 @@ export default function Home() {
               )}
             {whisperInstallStatus.installed &&
               whisperInstallStatus.status === "installed" && (
-                <button
-                  className="button primary"
-                  type="button"
-                  onClick={() => void installWhisper()}
-                >
-                  Repair or update Whisper
-                </button>
+                <>
+                  <button
+                    className="button primary"
+                    type="button"
+                    onClick={() => void restartWhisper()}
+                  >
+                    Start Whisper
+                  </button>
+                  <button
+                    className="button subtle"
+                    type="button"
+                    onClick={() => void installWhisper()}
+                  >
+                    Repair or update Whisper
+                  </button>
+                </>
               )}
             {whisperInstallStatus.status === "update_available" && (
               <button
@@ -4426,7 +972,31 @@ export default function Home() {
           </section>
         )}
 
-      <div className="workspace">
+      {dictationEngine === "gpt-transcribe" && billingBlocked && gptReady && (
+        <section className="whisper-setup-banner" role="status">
+          <div><strong>GPT dictation paused</strong><span>OpenAI reported exhausted credits or a billing limit. Update billing to resume, or choose Whisper for local dictation.</span></div>
+          <button className="button subtle" type="button" onClick={async () => {
+            try {
+              const response = await fetch("http://127.0.0.1:43111/gpt/resume", { method: "POST", signal: AbortSignal.timeout(5000) });
+              if (!response.ok) throw new Error();
+              setBillingBlocked(false);
+            } catch { setToast("Could not resume GPT. Reopen ScribeFlow and try again."); }
+          }}>Resume after billing update</button>
+        </section>
+      )}
+      {askGptPermission && <GptPermissionDialog onAllow={allowGptRecording} onCancel={() => resetGptPermission()} />}
+      {pdf.askGptReferral && <GptReferralDialog onAnswer={pdf.answerGptReferral} />}
+      {dictationEngine === "gpt-transcribe" && (gptReady === false || editingGptKey) && (
+        <GptKeySettings configured={gptReady === true} onCancel={() => setEditingGptKey(false)}
+          onForget={() => {
+            resetGptPermission(true);
+            window.localStorage.removeItem(storageKeys.gptReferralPermission);
+            setToast("ScribeFlow will ask before your next GPT recording or referral.");
+          }}
+          onConfigured={configured => { setBillingBlocked(false); setGptReady(configured); resetGptPermission(true); setEditingGptKey(false); }}
+          disabled={isRecording || startingRecording || pendingTranscriptions > 0 || copying} />
+      )}
+      <div className={pdf.referralText !== null ? "workspace with-referral" : "workspace"}>
         <aside className="library-panel">
           <div className="panel-heading">
             <div>
@@ -4436,6 +1006,7 @@ export default function Home() {
             <button
               className="icon-button"
               type="button"
+              disabled={activePanel === "templates" ? !templatesReady : !writingToolsReady}
               aria-label={
                 activePanel === "quicktext"
                   ? "Create quicktext"
@@ -4526,6 +1097,7 @@ export default function Home() {
                     <button
                       className="quicktext-edit-button"
                       type="button"
+                      disabled={!writingToolsReady}
                       onClick={() => openQuicktextForm(item)}
                       aria-label={`Edit ${item.title}`}
                     >
@@ -4645,9 +1217,15 @@ export default function Home() {
 
         <section className="note-panel">
           <div className="encounter-strip">
+            <strong className="active-patient">Patient: {pdfMeasurements?.name || "No patient imported"}</strong>
             <span>{new Intl.DateTimeFormat("en", { dateStyle: "medium" }).format(new Date())}</span>
             <span className="divider" />
             <span>{wordCount} words</span>
+            {unfilledDotPhrases > 0 && (
+              <span className="unfilled-count" title="Dot phrases still in the note are highlighted in yellow">
+                {unfilledDotPhrases} unfilled dot {unfilledDotPhrases === 1 ? "phrase" : "phrases"}
+              </span>
+            )}
           </div>
 
           <div className="format-toolbar" aria-label="Text formatting">
@@ -4683,7 +1261,7 @@ export default function Home() {
               className={`pdf-import-button ${isScanningPdf ? "disabled" : ""}`}
               type="button"
               onClick={() => void choosePdf()}
-              disabled={isScanningPdf}
+              disabled={isScanningPdf || pdf.applying}
             >
               <span aria-hidden="true">PDF</span>
               {isScanningPdf ? "Scanning..." : "Intake PDF"}
@@ -4696,10 +1274,15 @@ export default function Home() {
               onChange={handlePdfUpload}
               disabled={isScanningPdf}
             />
+            <button className="pdf-import-button" type="button" title="Read a referral into sections for your dot phrases. Uses GPT when you allow it, otherwise the model on this PC" onClick={() => void choosePdf("referral")} disabled={isScanningPdf || pdf.applying}>
+              Referral PDF
+            </button>
+            <input ref={referralInputRef} className="pdf-fallback-input" type="file" aria-label="Choose referral PDF" accept="application/pdf,.pdf" onChange={handleReferralUpload} disabled={isScanningPdf || pdf.applying} />
             <button
               className={`pdf-import-button ${isScanningPdf ? "disabled" : ""}`}
               type="button"
               onClick={() => void choosePdf("cpap")}
+              title="Import a PAP compliance report or CPAP follow-up questionnaire"
               disabled={isScanningPdf}
             >
               <span aria-hidden="true">PAP</span>
@@ -4724,20 +1307,24 @@ export default function Home() {
               <span aria-hidden="true">HST</span>
               Paste HST
             </button>
-            <label
-              className="pdf-delete-option"
-              title="Permanently delete the selected original PDF only after a successful import"
+            <button
+              className="pdf-import-button"
+              type="button"
+              title="Paste a patient context sheet to fill the note and open its summary"
+              onClick={() => {
+                pdf.setContextPasteText("");
+                pdf.setShowContextPaste(true);
+              }}
+              disabled={isScanningPdf || pdf.applying}
             >
-              <input
-                type="checkbox"
-                checked={deletePdfAfterScan}
-                onChange={(event) =>
-                  setDeletePdfAfterScan(event.target.checked)
-                }
-                disabled={isScanningPdf}
-              />
+              <span aria-hidden="true">CTX</span>
+              Paste context sheet
+            </button>
+            <label className="pdf-delete-option" title="Permanently delete the matching original PDF after a successful import">
+              <input type="checkbox" checked={pdf.deletePdfAfterScan} onChange={event => pdf.setDeletePdfAfterScan(event.target.checked)} disabled={isScanningPdf || pdf.applying} />
               Delete after import
             </label>
+            <button type="button" className="pdf-import-button" onClick={pdf.undoImport} disabled={!pdf.canUndo || pdf.applying}>Undo import</button>
             <span className="pdf-import-live" role="status" aria-live="polite">
               {pdfStatus}. {papPdfStatus}. {hstStatus}.
             </span>
@@ -4870,31 +1457,19 @@ export default function Home() {
                     <strong>{status}</strong>
                     <span>
                       {isRecording
-                        ? dictationEngine === "whisper"
+                        ? dictationEngine === "gpt-transcribe" ? "Audio clips are sent to OpenAI" : dictationEngine !== "chrome"
                           ? "Audio is processed in memory on this computer"
                           : "Speak naturally — punctuation is editable"
                         : activeEngineSupported
-                          ? dictationEngine === "whisper"
+                          ? dictationEngine === "gpt-transcribe" ? "GPT Transcribe · OpenAI API" : dictationEngine === "whisper"
                             ? whisperReady
                               ? "Whisper Large-v3 unquantized · native CUDA · no API"
                               : "Connecting to native Large-v3"
                             : "Chrome offline speech pack"
                           : "Selected engine is unavailable in this browser"}
                     </span>
-                    <label className="dictation-device-picker">
-                      <span>Engine</span>
-                      <select
-                        value={dictationEngine}
-                        onChange={changeDictationEngine}
-                        disabled={isRecording}
-                        aria-label="Dictation engine"
-                      >
-                        <option value="whisper">
-                          Whisper Large-v3 (local)
-                        </option>
-                        <option value="chrome">Chrome offline</option>
-                      </select>
-                    </label>
+
+
                     <div className="dictation-device-picker microphone-test-picker">
                       <span>Mic</span>
                       <span
@@ -4981,6 +1556,42 @@ export default function Home() {
             )}
           </div>
         </section>
+        {pdf.sections && (
+          <aside className="referral-summary" aria-labelledby="referral-summary-title">
+            <div className="panel-heading">
+              <h2 id="referral-summary-title">{pdf.summaryTitle}</h2>
+              <button type="button" className="close-button" aria-label={`Close ${pdf.summaryTitle.toLowerCase()}`} onClick={pdf.closeReferral}>×</button>
+            </div>
+            {pdf.summaryNote && <p className="summary-note">{pdf.summaryNote}</p>}
+            <div className="referral-sections">
+              {pdf.sections.map(({ field, label, value }) => {
+                const token = "." + field.toLowerCase();
+                const hasToken = referralTokenPattern(field).test(note);
+                const action = `Fill ${token} in note`;
+                return (
+                  <div className="referral-section" key={field}>
+                    <div className="referral-section-heading">
+                      <label htmlFor={`referral-${field}`}>{label}</label>
+                      <button type="button" className="pdf-import-button referral-accept" aria-label={action}
+                        title={!hasToken ? `Add ${token} to the note to use this section` : action}
+                        disabled={!hasToken || !value.trim()} onClick={() => pdf.acceptReferralSection(field)}>
+                        <span aria-hidden="true">←</span> {token}
+                      </button>
+                    </div>
+                    <textarea id={`referral-${field}`} rows={Math.min(6, value.split("\n").length)}
+                      spellCheck={false} value={value} onChange={event => pdf.editReferralSection(field, event.target.value)} />
+                  </div>
+                );
+              })}
+            </div>
+            <button type="button" className="button primary" disabled={!pdf.referralText?.trim()} onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(pdf.referralText ?? "");
+                setToast(`${pdf.summaryTitle} copied`);
+              } catch { setToast("Select the summary text and copy it manually."); }
+            }}>Copy summary</button>
+          </aside>
+        )}
       </div>
 
       {whisperInstallStatus.status === "update_available" &&
@@ -5092,7 +1703,23 @@ export default function Home() {
                       : whisperInstallStatus.message}
                   </small>
                 </span>
-                <em>{whisperReady ? "Ready" : "Needs attention"}</em>
+                {whisperInstallStatus.installed &&
+                whisperInstallStatus.status !== "installing" ? (
+                  <button
+                    className="system-row-action"
+                    type="button"
+                    disabled={whisperInstallStatus.status === "starting"}
+                    onClick={() => void restartWhisper()}
+                  >
+                    {whisperInstallStatus.status === "starting"
+                      ? "Starting…"
+                      : whisperReady
+                        ? "Restart Whisper"
+                        : "Start Whisper"}
+                  </button>
+                ) : (
+                  <em>{whisperReady ? "Ready" : "Needs attention"}</em>
+                )}
               </div>
               <div
                 className={`system-check-row ${
@@ -5333,6 +1960,58 @@ export default function Home() {
         </div>
       )}
 
+      {pdf.showContextPaste && (
+        <div className="modal-backdrop" role="presentation">
+          <form
+            className="modal-card hst-paste-modal"
+            onSubmit={pdf.importContextSheet}
+          >
+            <div className="modal-heading">
+              <div>
+                <p className="eyebrow">Local context sheet import</p>
+                <h2>Paste context sheet</h2>
+              </div>
+              <button
+                type="button"
+                className="close-button"
+                onClick={pdf.closeContextPaste}
+                aria-label="Close"
+              >
+                ×
+              </button>
+            </div>
+            <p className="hst-privacy-note">
+              Processed only in memory and never saved. Paste the whole sheet,
+              starting at Demographics. A sheet for a different patient starts
+              a new note.
+            </p>
+            <label>
+              Context sheet text
+              <textarea
+                value={pdf.contextPasteText}
+                onChange={(event) => pdf.setContextPasteText(event.target.value)}
+                placeholder="Paste the patient context sheet here..."
+                autoFocus
+                spellCheck={false}
+                required
+              />
+            </label>
+            <div className="modal-actions">
+              <button
+                className="button subtle"
+                type="button"
+                onClick={pdf.closeContextPaste}
+              >
+                Cancel
+              </button>
+              <button className="button primary" type="submit">
+                Import context sheet
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
       {showQuicktextForm && (
         <div className="modal-backdrop" role="presentation">
           <form
@@ -5369,7 +2048,7 @@ export default function Home() {
                   defaultValue={editingQuicktext?.shortcut.replace(/^\./, "")}
                   required
                   autoFocus
-                  pattern="[.]?[A-Za-z0-9_-]+"
+                  pattern={"[.]?[A-Za-z0-9_\\-]+"}
                 />
               </div>
             </label>
@@ -5482,7 +2161,7 @@ export default function Home() {
             </label>
             <p className="vocabulary-help">
               {learningHeard
-                ? "Only this correction is saved locally. Audio and full notes are never stored. It starts working with your next dictation."
+                ? "This correction starts working with your next dictation."
                 : "Matching is case-insensitive. The preferred term is also supplied to compatible Chrome speech recognition as a specialty phrase."}
             </p>
             <div
@@ -5653,7 +2332,7 @@ export default function Home() {
                   <button
                     className="button subtle"
                     type="button"
-                    onClick={() => duplicateTemplate(editingTemplate)}
+                    onClick={event => duplicateTemplate(event.currentTarget.form)}
                   >
                     Duplicate
                   </button>

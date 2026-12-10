@@ -1,0 +1,6 @@
+{
+  "name": "scribeflow-clinical-dictation",
+  "main": "index.ts",
+  "compatibility_date": "2026-05-15",
+  "compatibility_flags": ["nodejs_compat"]
+}

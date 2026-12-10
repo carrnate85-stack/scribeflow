@@ -323,7 +323,8 @@ if (
     throw "The ScribeFlow production build is missing."
 }
 
-$modelPort = 3001
+$modelPort = 43111
+$env:SCRIBEFLOW_MODEL_PORT = "$modelPort"
 if (
     -not (Test-Path -LiteralPath $modelServerScript) -or
     -not (Test-Path -LiteralPath $portableWebServerScript)
@@ -336,7 +337,7 @@ $node = Find-Node
 
 if (-not (Get-LocalWhisperResponse -Port $modelPort)) {
     if (-not (Test-PortAvailable -Port $modelPort)) {
-        throw "Port 3001 is being used by another app. Close that app so ScribeFlow can start its loopback-only Whisper model service."
+        throw "Port 43111 is being used by another app. Close that app so ScribeFlow can start its loopback-only Whisper model service."
     }
 
     $modelServer = Start-Process `
@@ -370,7 +371,7 @@ if (-not (Get-LocalWhisperResponse -Port $modelPort)) {
     }
 }
 
-$nativeWhisperPort = 3002
+$nativeWhisperPort = 43112
 if (
     -not (Test-Path -LiteralPath $nativeWhisperServer) -or
     -not (Test-Path -LiteralPath $nativeWhisperModel)
@@ -382,7 +383,7 @@ if (
 }
 elseif (-not (Get-NativeWhisperResponse -Port $nativeWhisperPort)) {
     if (-not (Test-PortAvailable -Port $nativeWhisperPort)) {
-        throw "Port 3002 is being used by another app. Close that app so ScribeFlow can start its loopback-only native Whisper service."
+        throw "Port 43112 is being used by another app. Close that app so ScribeFlow can start its loopback-only native Whisper service."
     }
 
     New-Item -ItemType Directory -Path $nativeWhisperLogDirectory -Force | Out-Null
@@ -429,14 +430,15 @@ elseif (-not (Get-NativeWhisperResponse -Port $nativeWhisperPort)) {
     }
 }
 
-$selectedPort = 3000
+$selectedPort = 43110
+$env:SCRIBEFLOW_PORT = "$selectedPort"
 if (Get-ScribeFlowResponse -Port $selectedPort) {
     Open-ScribeFlow -Port $selectedPort
     exit 0
 }
 
 if (-not (Test-PortAvailable -Port $selectedPort)) {
-    throw "Port 3000 is being used by another app. Close that app, then launch ScribeFlow again. ScribeFlow stays on port 3000 so your synced templates remain consistent."
+    throw "ScribeFlow's dedicated port 43110 is occupied. Change the other app's port, then launch ScribeFlow again."
 }
 
 $server = Start-Process `

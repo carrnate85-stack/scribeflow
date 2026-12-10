@@ -60,3 +60,6 @@ next-env.d.ts
 /release/
 /ScribeFlow-Online-Installer/
 /ScribeFlow-Windows-Online-Installer.zip
+
+# Installed ScribeFlow app and models (moved here from AppData, linked back)
+/installed/

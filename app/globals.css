@@ -181,6 +181,16 @@ button:disabled {
   opacity: 0.6;
 }
 
+.topbar-engine-picker {
+  width: 158px;
+}
+
+@media (max-width: 720px) {
+  .topbar-microphone-picker.topbar-engine-picker {
+    width: 104px;
+  }
+}
+
 .copy-status {
   display: inline-flex;
   align-items: center;
@@ -396,6 +406,47 @@ button:disabled {
   background:
     radial-gradient(circle at 20% 5%, rgba(140, 173, 157, 0.08), transparent 26%),
     #fafbf9;
+}
+
+.referral-summary {
+  position: fixed;
+  right: 12px;
+  top: 82px;
+  z-index: 25;
+  width: min(390px, calc(100vw - 24px));
+  height: min(660px, calc(100dvh - 104px));
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+  box-shadow: var(--shadow);
+}
+.referral-summary .panel-heading { display: flex; }
+.referral-sections { flex: 1; min-height: 0; overflow-y: auto; }
+.summary-note { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.referral-section + .referral-section { margin-top: 14px; }
+.referral-section-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px; margin-bottom: 4px; }
+.referral-section-heading label { font-weight: 600; }
+.referral-section-heading .referral-accept { height: 30px; padding: 2px 7px; gap: 5px; }
+.referral-accept > span[aria-hidden] { min-width: 18px; font-size: 16px; }
+.referral-accept:disabled { opacity: .55; cursor: default; }
+.referral-summary textarea {
+  width: 100%;
+  padding: 5px 8px;
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  line-height: 1.55;
+  resize: vertical;
+  field-sizing: content;
+  max-height: 14rem;
+}
+@media (min-width: 1160px) {
+  .workspace.with-referral { grid-template-columns: 280px minmax(0, 1fr) minmax(300px, 27%); }
+  .referral-summary { position: sticky; top: 80px; width: auto; margin: 12px 10px; }
 }
 
 .panel-heading,
@@ -1380,6 +1431,20 @@ kbd {
   background:
     linear-gradient(90deg, transparent 0 66px, #eef1ef 66px 67px, transparent 67px),
     white;
+}
+
+/* Dot phrases still waiting to be filled. Painted over the text, so nothing is added to the note. */
+::highlight(unfilled-dot-phrase) {
+  background-color: #fff2a8;
+  color: #26322e;
+}
+
+.unfilled-count {
+  padding: 1px 8px;
+  border-radius: 999px;
+  color: #5c4a00;
+  background: #fff2a8;
+  font-weight: 600;
 }
 
 .note-editor {
@@ -2576,3 +2641,14 @@ kbd {
     transition-duration: 0.01ms !important;
   }
 }
+
+.active-patient { margin-right: auto; color: #224e40; }
+@media (max-width: 600px) { .encounter-strip { flex-wrap: wrap; } }
+
+.gpt-key-settings, .gpt-key-settings fieldset { flex-wrap: wrap; }
+.gpt-key-settings fieldset { display: flex; align-items: center; gap: .5rem; border: 0; padding: 0; margin: 0; min-width: 0; }
+.gpt-key-settings input { max-width: 100%; padding: .5rem; }
+
+.gpt-permission-dialog { margin: auto; color: inherit; }
+.gpt-permission-dialog::backdrop { background: rgb(0 0 0 / 35%); }
+.gpt-permission-dialog .modal-actions { flex-wrap: wrap; }

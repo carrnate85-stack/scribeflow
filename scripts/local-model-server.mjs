@@ -13,7 +13,7 @@ import {
   unlinkSync,
   writeFileSync,
 } from "node:fs";
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { createServer } from "node:http";
 import { homedir, hostname } from "node:os";
 import { extname, resolve, sep } from "node:path";
@@ -24,6 +24,9 @@ import {
   reconcileWritingToolsPayload,
 } from "./library-sync-utils.mjs";
 import { deleteVerifiedPdf } from "./pdf-delete-utils.mjs";
+import { createKeyStore, handleGptRequest } from "./gpt-transcribe.mjs";
+import { handleReferralOcr } from "./referral-ocr.mjs";
+import { handleSmartReferral } from "./smart-referral.mjs";
 import {
   isInstalledWhisperReleaseCurrent,
   validateWhisperRelease,
@@ -40,6 +43,7 @@ const dataRoot = resolve(
   "ScribeFlow",
 );
 const modelRoot = resolve(dataRoot, "models");
+const gptKeys = createKeyStore(dataRoot);
 const nativeWhisperRoot = resolve(dataRoot, "native-whisper");
 const expectedNativeWhisperModel = resolve(
   nativeWhisperRoot,
@@ -90,7 +94,7 @@ const deviceName = String(process.env.COMPUTERNAME || hostname() || "This PC")
 const downloadsRoot = resolve(process.env.USERPROFILE || homedir(), "Downloads");
 const host = "127.0.0.1";
 const configuredPort = Number.parseInt(
-  process.env.SCRIBEFLOW_MODEL_PORT || "3001",
+  process.env.SCRIBEFLOW_MODEL_PORT || "43111",
   10,
 );
 const port =
@@ -98,14 +102,14 @@ const port =
   configuredPort >= 1 &&
   configuredPort <= 65535
     ? configuredPort
-    : 3001;
+    : 43111;
 const maxTemplateBytes = 5 * 1024 * 1024;
 const maxWritingToolsBytes = 2 * 1024 * 1024;
 const maxNoteBytes = 2 * 1024 * 1024;
 const maxPdfDeleteRequestBytes = 8 * 1024;
 const allowedOrigins = new Set([
-  "http://localhost:3000",
-  "http://127.0.0.1:3000",
+  "http://localhost:43110",
+  "http://127.0.0.1:43110",
 ]);
 const contentTypes = new Map([
   [".json", "application/json; charset=utf-8"],
@@ -115,6 +119,166 @@ const contentTypes = new Map([
 let whisperInstallerProcess = null;
 let whisperInstallError = "";
 let whisperStartingUntil = 0;
+
+// Native Whisper holds ~3 GB of GPU memory, so it only runs while a ScribeFlow
+// page is open. The page checks in every 30 seconds; after this long without a
+// check-in the service is stopped, and the next check-in starts it again.
+const whisperIdleShutdownMs = parseDurationMs(
+  process.env.SCRIBEFLOW_WHISPER_IDLE_MS,
+  5 * 60_000,
+);
+const whisperIdleCheckMs = Math.min(30_000, whisperIdleShutdownMs);
+let lastAppCheckInAt = Date.now();
+let whisperStopInProgress = false;
+
+function parseDurationMs(value, fallback) {
+  const parsed = Number.parseInt(value || "", 10);
+  return Number.isInteger(parsed) && parsed >= 1_000 ? parsed : fallback;
+}
+
+function readNativeWhisperPid() {
+  if (!existsSync(nativeWhisperPidFile)) return null;
+  try {
+    const pid = Number.parseInt(
+      readFileSync(nativeWhisperPidFile, "utf8").replace(/[^\d]/g, ""),
+      10,
+    );
+    return Number.isInteger(pid) && pid > 0 ? pid : null;
+  } catch {
+    return null;
+  }
+}
+
+// Confirms the recorded PID still belongs to whisper-server.exe, so a reused
+// PID is never mistaken for Whisper (or stopped by mistake).
+function isNativeWhisperProcess(pid) {
+  return new Promise((resolvePromise) => {
+    execFile(
+      "tasklist.exe",
+      ["/FI", `PID eq ${pid}`, "/FO", "CSV", "/NH"],
+      { windowsHide: true, timeout: 5_000 },
+      (error, stdout) => {
+        resolvePromise(
+          !error && /"whisper-server\.exe"/i.test(String(stdout)),
+        );
+      },
+    );
+  });
+}
+
+async function isNativeWhisperRunning() {
+  const pid = readNativeWhisperPid();
+  if (pid && (await isNativeWhisperProcess(pid))) return true;
+  try {
+    const response = await fetch("http://127.0.0.1:43112/", {
+      signal: AbortSignal.timeout(1_500),
+    });
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
+
+// Reports "starting" only until Whisper actually answers, instead of for the
+// full 60-second start window.
+async function clearStartingWhenWhisperAnswers() {
+  const deadline = whisperStartingUntil;
+  while (Date.now() < deadline && whisperStartingUntil === deadline) {
+    await new Promise((resolvePromise) => setTimeout(resolvePromise, 500));
+    try {
+      const response = await fetch("http://127.0.0.1:43112/", {
+        signal: AbortSignal.timeout(1_500),
+      });
+      if (response.ok) {
+        if (whisperStartingUntil === deadline) whisperStartingUntil = 0;
+        return;
+      }
+    } catch {
+      // Still loading the model.
+    }
+  }
+}
+
+async function ensureNativeWhisperRunning() {
+  if (
+    whisperInstallerProcess ||
+    whisperStopInProgress ||
+    Date.now() < whisperStartingUntil ||
+    !isNativeWhisperInstalled()
+  ) {
+    return false;
+  }
+  if (await isNativeWhisperRunning()) return false;
+  whisperStartingUntil = Date.now() + 60_000;
+  startNativeWhisperService();
+  void clearStartingWhenWhisperAnswers();
+  return true;
+}
+
+async function stopIdleNativeWhisper() {
+  if (
+    whisperStopInProgress ||
+    whisperInstallerProcess ||
+    Date.now() - lastAppCheckInAt < whisperIdleShutdownMs
+  ) {
+    return;
+  }
+  const pid = readNativeWhisperPid();
+  if (!pid) return;
+  whisperStopInProgress = true;
+  try {
+    if (await isNativeWhisperProcess(pid)) {
+      // Re-check: the page may have checked in while tasklist was running.
+      if (Date.now() - lastAppCheckInAt < whisperIdleShutdownMs) return;
+      try {
+        process.kill(pid);
+      } catch {
+        // Already gone.
+      }
+      console.log(
+        "Stopped native Whisper because no ScribeFlow page has been open for a while.",
+      );
+    }
+    rmSync(nativeWhisperPidFile, { force: true });
+    whisperStartingUntil = 0;
+  } finally {
+    whisperStopInProgress = false;
+  }
+}
+
+setInterval(() => {
+  void stopIdleNativeWhisper();
+}, whisperIdleCheckMs).unref();
+
+// "Start Whisper" button: stops any running (possibly stuck) Whisper service
+// and starts a fresh one.
+async function restartNativeWhisper() {
+  if (whisperInstallerProcess || whisperStopInProgress) return false;
+  if (!isNativeWhisperInstalled()) return false;
+  whisperStopInProgress = true;
+  try {
+    const pid = readNativeWhisperPid();
+    if (pid && (await isNativeWhisperProcess(pid))) {
+      try {
+        process.kill(pid);
+      } catch {
+        // Already gone.
+      }
+      // Give Windows a moment to release port 43112.
+      for (let attempt = 0; attempt < 20; attempt += 1) {
+        if (!(await isNativeWhisperProcess(pid))) break;
+        await new Promise((resolvePromise) => setTimeout(resolvePromise, 250));
+      }
+    }
+    rmSync(nativeWhisperPidFile, { force: true });
+  } finally {
+    whisperStopInProgress = false;
+  }
+  whisperStartingUntil = Date.now() + 60_000;
+  startNativeWhisperService();
+  void clearStartingWhenWhisperAnswers();
+  return true;
+}
 
 function sendText(response, status, body) {
   response.writeHead(status, {
@@ -304,7 +468,7 @@ function startNativeWhisperService() {
       "--host",
       "127.0.0.1",
       "--port",
-      "3002",
+      "43112",
       "--model",
       model,
       "--threads",
@@ -711,6 +875,73 @@ const server = createServer((request, response) => {
       return;
     }
     sendJson(response, 200, getWhisperInstallStatus());
+    return;
+  }
+  if (url.pathname === "/whisper/check-in") {
+    if (request.method !== "POST") {
+      sendText(response, 405, "Method not allowed");
+      return;
+    }
+    if (!origin || !allowedOrigins.has(origin)) {
+      sendText(response, 403, "Only an open ScribeFlow page can check in");
+      return;
+    }
+    lastAppCheckInAt = Date.now();
+    void ensureNativeWhisperRunning()
+      .then((restarted) => {
+        sendJson(response, 200, {
+          ...getWhisperInstallStatus(),
+          restarted,
+          idleShutdownMs: whisperIdleShutdownMs,
+        });
+      })
+      .catch(() => {
+        sendJson(response, 200, {
+          ...getWhisperInstallStatus(),
+          restarted: false,
+          idleShutdownMs: whisperIdleShutdownMs,
+        });
+      });
+    return;
+  }
+  if (url.pathname === "/whisper/restart") {
+    if (request.method !== "POST") {
+      sendText(response, 405, "Method not allowed");
+      return;
+    }
+    if (!origin || !allowedOrigins.has(origin)) {
+      sendText(response, 403, "ScribeFlow must be open to start Whisper");
+      return;
+    }
+    lastAppCheckInAt = Date.now();
+    void restartNativeWhisper()
+      .then((restarted) => {
+        sendJson(response, restarted ? 202 : 409, {
+          ...getWhisperInstallStatus(),
+          restarted,
+        });
+      })
+      .catch(() => {
+        sendJson(response, 500, {
+          ...getWhisperInstallStatus(),
+          restarted: false,
+        });
+      });
+    return;
+  }
+  if (url.pathname.startsWith("/gpt/")) {
+    if (!allowedOrigins.has(origin)) { sendJson(response, 403, { error: "Open ScribeFlow to use GPT Transcribe." }); return; }
+    void handleGptRequest(request, url.pathname, gptKeys, (status, payload) => sendJson(response, status, payload));
+    return;
+  }
+  if (url.pathname === "/referral/classify") {
+    if (!allowedOrigins.has(origin)) { sendJson(response, 403, { error: "Open ScribeFlow to use Smart Referral." }); return; }
+    void handleSmartReferral(request, response, dataRoot, (status, payload) => sendJson(response, status, payload));
+    return;
+  }
+  if (url.pathname === "/referral/ocr") {
+    if (!allowedOrigins.has(origin)) { sendJson(response, 403, { error: "Open ScribeFlow to read a referral." }); return; }
+    void handleReferralOcr(request, url, (status, payload) => sendJson(response, status, payload));
     return;
   }
   if (url.pathname === "/whisper/install") {

@@ -106,6 +106,7 @@ foreach ($requiredPath in @(
     (Join-Path $payloadRoot "scripts\whisper-release.json"),
     (Join-Path $payloadRoot "scripts\whisper-release-utils.mjs"),
     (Join-Path $payloadRoot "scripts\document-storage-utils.mjs"),
+    (Join-Path $payloadRoot "scripts\gpt-transcribe.mjs"),
     (Join-Path $payloadRoot "scripts\library-sync-utils.mjs"),
     (Join-Path $payloadRoot "assets\ScribeFlow.ico"),
     (Join-Path $payloadRoot "dist\server\index.js"),
@@ -186,7 +187,7 @@ $desktopShortcut = $shell.CreateShortcut(
 )
 $desktopShortcut.TargetPath = $installedLauncher
 $desktopShortcut.WorkingDirectory = $installRoot
-$desktopShortcut.Description = "Local-only clinical dictation"
+$desktopShortcut.Description = "ScribeFlow clinical dictation"
 $desktopShortcut.IconLocation = "$installedIcon,0"
 $desktopShortcut.Save()
 
@@ -199,13 +200,13 @@ $startMenuShortcut = $shell.CreateShortcut(
 )
 $startMenuShortcut.TargetPath = $installedLauncher
 $startMenuShortcut.WorkingDirectory = $installRoot
-$startMenuShortcut.Description = "Local-only clinical dictation"
+$startMenuShortcut.Description = "ScribeFlow clinical dictation"
 $startMenuShortcut.IconLocation = "$installedIcon,0"
 $startMenuShortcut.Save()
 
 # Start only ScribeFlow's loopback services at Windows sign-in. The normal
 # desktop/Start Menu launcher remains responsible for update checks and for
-# opening the browser, while a browser bookmark can go straight to port 3000.
+# opening the browser, while a browser bookmark can go straight to port 43110.
 $startupFolder = [Environment]::GetFolderPath("Startup")
 if (-not $startupFolder) {
     $startupFolder = Join-Path $env:APPDATA `
@@ -290,8 +291,29 @@ Write-Host "Templates sync through Documents\ScribeFlow when the app opens."
 Write-Host "Whisper is kept separately and can be installed inside ScribeFlow."
 Write-Host "No notes, PDFs, audio, templates, or patient data were included."
 Write-Host "ScribeFlow will start silently at Windows sign-in."
-Write-Host "Bookmark http://127.0.0.1:3000 to open it in your browser."
+Write-Host "Bookmark http://127.0.0.1:43110 to open it in your browser."
 
 if (-not $NoLaunch) {
+    $release = Get-Content -LiteralPath (Join-Path $installRoot "scripts\whisper-release.json") -Raw | ConvertFrom-Json
+    $nativeRoot = Join-Path $settingsRoot "native-whisper"
+    $runtimeLeaf = "runtime-$($release.runtime.version)"
+    $runtimeRoot = Join-Path $nativeRoot $runtimeLeaf
+    $hasRuntime = (Test-Path -LiteralPath (Join-Path $runtimeRoot "Release\whisper-server.exe") -PathType Leaf) -or
+        (Test-Path -LiteralPath (Join-Path $runtimeRoot "$runtimeLeaf\Release\whisper-server.exe") -PathType Leaf)
+    $hasModel = Test-Path -LiteralPath (Join-Path $nativeRoot "models\$($release.model.fileName)") -PathType Leaf
+    if (-not ($hasRuntime -and $hasModel)) {
+        Write-Host "Local Whisper uses an NVIDIA GPU with a CUDA 12 compatible driver."
+        Write-Host "First-time setup downloads about 3.8 GB for the runtime and Large-v3 model."
+        $choice = Read-Host "Install Whisper now? [Y/n]"
+        if ([string]::IsNullOrWhiteSpace($choice) -or $choice.Trim() -match '^(y|yes)$') {
+            try {
+                & (Join-Path $installRoot "scripts\install-native-whisper.ps1")
+            }
+            catch {
+                Write-Warning "Whisper setup did not finish: $($_.Exception.Message)"
+                Write-Host "You can retry from Install Whisper in ScribeFlow."
+            }
+        }
+    }
     Start-Process -FilePath $installedLauncher
 }

@@ -1,0 +1,1114 @@
+{
+  "generatedAt": "2026-10-29T13:31:54.032Z",
+  "method": "22 synthetic Windows TTS clips, two en-US voices; same WAVs, English, specialty vocabulary and app formatting; warmed models; alternating sequential request order. WER ignores case/punctuation, normalizes number words and mg/percent. Critical checks require exact normalized tokens. Not a human-voice or clinical validation.",
+  "summary": {
+    "whisper": {
+      "clips": 22,
+      "wordErrors": 10,
+      "referenceWords": 230,
+      "normalizedWerPercent": 4.3,
+      "medianRequestMs": 309,
+      "meanRequestMs": 314,
+      "criticalPassed": 34,
+      "criticalTotal": 40
+    },
+    "nemotron": {
+      "clips": 22,
+      "wordErrors": 11,
+      "referenceWords": 230,
+      "normalizedWerPercent": 4.8,
+      "medianRequestMs": 49,
+      "meanRequestMs": 48,
+      "criticalPassed": 33,
+      "criticalTotal": 40
+    }
+  },
+  "results": [
+    {
+      "id": "MicrosoftDavidDesktop-pressure",
+      "expected": "Continue CPAP at 5/15 centimeters of water residual AHI is 2.5",
+      "critical": [
+        "5/15",
+        "2.5"
+      ],
+      "spoken": "Continue C P A P at five over fifteen centimeters of water. Residual A H I is two point five.",
+      "voice": "Microsoft David Desktop",
+      "file": "MicrosoftDavidDesktop-pressure.wav",
+      "runs": [
+        {
+          "engine": "whisper",
+          "raw": " Continue CPAP at 5 over 15 centimeters of water. Residual AHI is 2.5.\n",
+          "formatted": "Continue CPAP at 5/15 centimeters of water Residual AHI is 2.5",
+          "elapsedMs": 381,
+          "durationSeconds": 7.8,
+          "wordErrors": 0,
+          "referenceWords": 11,
+          "critical": [
+            {
+              "value": "5/15",
+              "found": true
+            },
+            {
+              "value": "2.5",
+              "found": true
+            }
+          ]
+        },
+        {
+          "engine": "nemotron",
+          "raw": "continue cpap at five over fifteen centimeters of water residual ahi is two point five",
+          "formatted": "Continue CPAP at 5/15 centimeters of water residual AHI is 2.5",
+          "elapsedMs": 58,
+          "durationSeconds": 7.8,
+          "wordErrors": 0,
+          "referenceWords": 11,
+          "critical": [
+            {
+              "value": "5/15",
+              "found": true
+            },
+            {
+              "value": "2.5",
+              "found": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "MicrosoftDavidDesktop-bilevel",
+      "expected": "Change BiPAP to 16/8 the patient denies shortness of breath and chest pain",
+      "critical": [
+        "16/8",
+        "denies"
+      ],
+      "spoken": "Change BiPAP to sixteen over eight. The patient denies shortness of breath and chest pain.",
+      "voice": "Microsoft David Desktop",
+      "file": "MicrosoftDavidDesktop-bilevel.wav",
+      "runs": [
+        {
+          "engine": "nemotron",
+          "raw": "change by pap to sixteen over eight the patient denies shortness of breath and chest pain",
+          "formatted": "Change BiPAP to 16/8 the patient denies shortness of breath and chest pain",
+          "elapsedMs": 51,
+          "durationSeconds": 6.89,
+          "wordErrors": 0,
+          "referenceWords": 13,
+          "critical": [
+            {
+              "value": "16/8",
+              "found": true
+            },
+            {
+              "value": "denies",
+              "found": true
+            }
+          ]
+        },
+        {
+          "engine": "whisper",
+          "raw": " Change BiPAP to 16 over 8. The patient denies shortness of breath and chest pain.\n",
+          "formatted": "Change BiPAP to 16/8 The patient denies shortness of breath and chest pain",
+          "elapsedMs": 370,
+          "durationSeconds": 6.89,
+          "wordErrors": 0,
+          "referenceWords": 13,
+          "critical": [
+            {
+              "value": "16/8",
+              "found": true
+            },
+            {
+              "value": "denies",
+              "found": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "MicrosoftDavidDesktop-dose",
+      "expected": "Take 2.5 milligrams nightly do not increase to 25 milligrams",
+      "critical": [
+        "2.5",
+        "25",
+        "not"
+      ],
+      "spoken": "Take two point five milligrams nightly. Do not increase to twenty five milligrams.",
+      "voice": "Microsoft David Desktop",
+      "file": "MicrosoftDavidDesktop-dose.wav",
+      "runs": [
+        {
+          "engine": "whisper",
+          "raw": " Take 2.5 mg nightly. Do not increase to 25 mg.\n",
+          "formatted": "Take 2.5 mg nightly Do not increase to 25 mg",
+          "elapsedMs": 300,
+          "durationSeconds": 6.47,
+          "wordErrors": 0,
+          "referenceWords": 10,
+          "critical": [
+            {
+              "value": "2.5",
+              "found": true
+            },
+            {
+              "value": "25",
+              "found": true
+            },
+            {
+              "value": "not",
+              "found": true
+            }
+          ]
+        },
+        {
+          "engine": "nemotron",
+          "raw": "take two point five milligrams nightly do not increase to twenty five milligrams",
+          "formatted": "Take 2.5 milligrams nightly do not increase to twenty five milligrams",
+          "elapsedMs": 47,
+          "durationSeconds": 6.47,
+          "wordErrors": 0,
+          "referenceWords": 10,
+          "critical": [
+            {
+              "value": "2.5",
+              "found": true
+            },
+            {
+              "value": "25",
+              "found": true
+            },
+            {
+              "value": "not",
+              "found": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "MicrosoftDavidDesktop-sleep",
+      "expected": "Obstructive sleep apnea with excessive daytime sleepiness continue modafinil and review the polysomnography results",
+      "critical": [
+        "modafinil",
+        "polysomnography"
+      ],
+      "spoken": "Obstructive sleep apnea with excessive daytime sleepiness. Continue modafinil and review the polysomnography results.",
+      "voice": "Microsoft David Desktop",
+      "file": "MicrosoftDavidDesktop-sleep.wav",
+      "runs": [
+        {
+          "engine": "nemotron",
+          "raw": "obstructive sleep apnea with excessive daytime sleepiness continue modafinil and review the polysomnography results",
+          "formatted": "Obstructive sleep apnea with excessive daytime sleepiness continue modafinil and review the polysomnography results",
+          "elapsedMs": 75,
+          "durationSeconds": 8.69,
+          "wordErrors": 0,
+          "referenceWords": 14,
+          "critical": [
+            {
+              "value": "modafinil",
+              "found": true
+            },
+            {
+              "value": "polysomnography",
+              "found": true
+            }
+          ]
+        },
+        {
+          "engine": "whisper",
+          "raw": " Obstructive sleep apnea with excessive daytime sleepiness. Continue modafinil and review the polysomnography results.\n",
+          "formatted": "Obstructive sleep apnea with excessive daytime sleepiness Continue modafinil and review the polysomnography results",
+          "elapsedMs": 438,
+          "durationSeconds": 8.69,
+          "wordErrors": 0,
+          "referenceWords": 14,
+          "critical": [
+            {
+              "value": "modafinil",
+              "found": true
+            },
+            {
+              "value": "polysomnography",
+              "found": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "MicrosoftDavidDesktop-metrics",
+      "expected": "Usage greater than 4 hours is 93 percent mask leak is 12.6 liters per minute",
+      "critical": [
+        "93",
+        "12.6"
+      ],
+      "spoken": "Usage greater than four hours is ninety three percent. Mask leak is twelve point six liters per minute.",
+      "voice": "Microsoft David Desktop",
+      "file": "MicrosoftDavidDesktop-metrics.wav",
+      "runs": [
+        {
+          "engine": "whisper",
+          "raw": " Usage greater than 4 hours is 93%. Mask leak is 12.6 liters per minute.\n",
+          "formatted": "Usage greater than 4 hours is 93% Mask leak is 12.6 liters per minute",
+          "elapsedMs": 350,
+          "durationSeconds": 7.49,
+          "wordErrors": 0,
+          "referenceWords": 15,
+          "critical": [
+            {
+              "value": "93",
+              "found": true
+            },
+            {
+              "value": "12.6",
+              "found": true
+            }
+          ]
+        },
+        {
+          "engine": "nemotron",
+          "raw": "usage greater than four hours is ninety three percent mask leak is twelve point six liters per minute",
+          "formatted": "Usage greater than four hours is ninety three percent mask leak is 12.6 liters per minute",
+          "elapsedMs": 55,
+          "durationSeconds": 7.49,
+          "wordErrors": 0,
+          "referenceWords": 15,
+          "critical": [
+            {
+              "value": "93",
+              "found": true
+            },
+            {
+              "value": "12.6",
+              "found": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "MicrosoftDavidDesktop-commands",
+      "expected": "Assessment:\nSleep apnea.\n\nContinue therapy, follow up in 6 weeks.",
+      "critical": [
+        "6"
+      ],
+      "spoken": "Assessment colon new line sleep apnea period new paragraph continue therapy comma follow up in six weeks period",
+      "voice": "Microsoft David Desktop",
+      "file": "MicrosoftDavidDesktop-commands.wav",
+      "runs": [
+        {
+          "engine": "nemotron",
+          "raw": "assessment colon new line sleep apnea period new paragraph continue therapy comma follow up in six weeks period",
+          "formatted": "Assessment:\nSleep apnea.\n\nContinue therapy, follow up in six weeks.",
+          "elapsedMs": 69,
+          "durationSeconds": 7.55,
+          "wordErrors": 0,
+          "referenceWords": 10,
+          "critical": [
+            {
+              "value": "6",
+              "found": true
+            }
+          ]
+        },
+        {
+          "engine": "whisper",
+          "raw": " Assessment colon new line sleep apnea period new paragraph continue therapy comma follow-up in six weeks period.\n",
+          "formatted": "Assessment:\nSleep apnea.\n\nContinue therapy, follow-up in six weeks.",
+          "elapsedMs": 369,
+          "durationSeconds": 7.55,
+          "wordErrors": 0,
+          "referenceWords": 10,
+          "critical": [
+            {
+              "value": "6",
+              "found": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "MicrosoftDavidDesktop-armodafinil",
+      "expected": "The patient takes armodafinil in the morning",
+      "critical": [
+        "armodafinil"
+      ],
+      "spoken": "The patient takes armodafinil in the morning.",
+      "voice": "Microsoft David Desktop",
+      "file": "MicrosoftDavidDesktop-armodafinil.wav",
+      "runs": [
+        {
+          "engine": "whisper",
+          "raw": " The patient takes our modafinil in the morning.\n",
+          "formatted": "The patient takes our modafinil in the morning",
+          "elapsedMs": 243,
+          "durationSeconds": 3.23,
+          "wordErrors": 2,
+          "referenceWords": 7,
+          "critical": [
+            {
+              "value": "armodafinil",
+              "found": false
+            }
+          ]
+        },
+        {
+          "engine": "nemotron",
+          "raw": "the patient takes our modafinil in the morning",
+          "formatted": "The patient takes our modafinil in the morning",
+          "elapsedMs": 36,
+          "durationSeconds": 3.23,
+          "wordErrors": 2,
+          "referenceWords": 7,
+          "critical": [
+            {
+              "value": "armodafinil",
+              "found": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "MicrosoftDavidDesktop-solriamfetol",
+      "expected": "The patient stopped solriamfetol because of side effects",
+      "critical": [
+        "solriamfetol",
+        "stopped"
+      ],
+      "spoken": "The patient stopped solriamfetol because of side effects.",
+      "voice": "Microsoft David Desktop",
+      "file": "MicrosoftDavidDesktop-solriamfetol.wav",
+      "runs": [
+        {
+          "engine": "nemotron",
+          "raw": "the patient stops all ryan fetal because of side effects",
+          "formatted": "The patient stops all ryan fetal because of side effects",
+          "elapsedMs": 36,
+          "durationSeconds": 4.34,
+          "wordErrors": 4,
+          "referenceWords": 8,
+          "critical": [
+            {
+              "value": "solriamfetol",
+              "found": false
+            },
+            {
+              "value": "stopped",
+              "found": false
+            }
+          ]
+        },
+        {
+          "engine": "whisper",
+          "raw": " The patient stopped sol-rium-fetol because of side effects.\n",
+          "formatted": "The patient stopped sol-rium-fetol because of side effects",
+          "elapsedMs": 301,
+          "durationSeconds": 4.34,
+          "wordErrors": 3,
+          "referenceWords": 8,
+          "critical": [
+            {
+              "value": "solriamfetol",
+              "found": false
+            },
+            {
+              "value": "stopped",
+              "found": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "MicrosoftDavidDesktop-pitolisant",
+      "expected": "Discuss pitolisant at the next appointment",
+      "critical": [
+        "pitolisant"
+      ],
+      "spoken": "Discuss pitolisant at the next appointment.",
+      "voice": "Microsoft David Desktop",
+      "file": "MicrosoftDavidDesktop-pitolisant.wav",
+      "runs": [
+        {
+          "engine": "whisper",
+          "raw": " Discuss patalasant at the next appointment.\n",
+          "formatted": "Discuss patalasant at the next appointment",
+          "elapsedMs": 213,
+          "durationSeconds": 3.23,
+          "wordErrors": 1,
+          "referenceWords": 6,
+          "critical": [
+            {
+              "value": "pitolisant",
+              "found": false
+            }
+          ]
+        },
+        {
+          "engine": "nemotron",
+          "raw": "discuss batalazant at the next appointment",
+          "formatted": "Discuss batalazant at the next appointment",
+          "elapsedMs": 26,
+          "durationSeconds": 3.23,
+          "wordErrors": 1,
+          "referenceWords": 6,
+          "critical": [
+            {
+              "value": "pitolisant",
+              "found": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "MicrosoftDavidDesktop-oxybate",
+      "expected": "The patient is not taking sodium oxybate",
+      "critical": [
+        "sodium",
+        "oxybate",
+        "not"
+      ],
+      "spoken": "The patient is not taking sodium oxybate.",
+      "voice": "Microsoft David Desktop",
+      "file": "MicrosoftDavidDesktop-oxybate.wav",
+      "runs": [
+        {
+          "engine": "nemotron",
+          "raw": "the patient is not taking sodium oxybate",
+          "formatted": "The patient is not taking sodium oxybate",
+          "elapsedMs": 28,
+          "durationSeconds": 3.38,
+          "wordErrors": 0,
+          "referenceWords": 7,
+          "critical": [
+            {
+              "value": "sodium",
+              "found": true
+            },
+            {
+              "value": "oxybate",
+              "found": true
+            },
+            {
+              "value": "not",
+              "found": true
+            }
+          ]
+        },
+        {
+          "engine": "whisper",
+          "raw": " The patient is not taking sodium oxybate.\n",
+          "formatted": "The patient is not taking sodium oxybate",
+          "elapsedMs": 205,
+          "durationSeconds": 3.38,
+          "wordErrors": 0,
+          "referenceWords": 7,
+          "critical": [
+            {
+              "value": "sodium",
+              "found": true
+            },
+            {
+              "value": "oxybate",
+              "found": true
+            },
+            {
+              "value": "not",
+              "found": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "MicrosoftDavidDesktop-negative",
+      "expected": "The patient denies chest pain continue the current therapy and follow up next month",
+      "critical": [
+        "denies"
+      ],
+      "spoken": "The patient denies chest pain. Continue the current therapy and follow up next month.",
+      "voice": "Microsoft David Desktop",
+      "file": "MicrosoftDavidDesktop-negative.wav",
+      "runs": [
+        {
+          "engine": "whisper",
+          "raw": " The patient denies chest pain. Continue the current therapy and follow up next month.\n",
+          "formatted": "The patient denies chest pain Continue the current therapy and follow up next month",
+          "elapsedMs": 306,
+          "durationSeconds": 6.37,
+          "wordErrors": 0,
+          "referenceWords": 14,
+          "critical": [
+            {
+              "value": "denies",
+              "found": true
+            }
+          ]
+        },
+        {
+          "engine": "nemotron",
+          "raw": "the patient denies chest pain continue the current therapy and follow up next month",
+          "formatted": "The patient denies chest pain continue the current therapy and follow up next month",
+          "elapsedMs": 51,
+          "durationSeconds": 6.37,
+          "wordErrors": 0,
+          "referenceWords": 14,
+          "critical": [
+            {
+              "value": "denies",
+              "found": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "MicrosoftZiraDesktop-pressure",
+      "expected": "Continue CPAP at 5/15 centimeters of water residual AHI is 2.5",
+      "critical": [
+        "5/15",
+        "2.5"
+      ],
+      "spoken": "Continue C P A P at five over fifteen centimeters of water. Residual A H I is two point five.",
+      "voice": "Microsoft Zira Desktop",
+      "file": "MicrosoftZiraDesktop-pressure.wav",
+      "runs": [
+        {
+          "engine": "nemotron",
+          "raw": "continue cpap at five over fifteen centimeters of water residual ahi is two point five",
+          "formatted": "Continue CPAP at 5/15 centimeters of water residual AHI is 2.5",
+          "elapsedMs": 54,
+          "durationSeconds": 7.83,
+          "wordErrors": 0,
+          "referenceWords": 11,
+          "critical": [
+            {
+              "value": "5/15",
+              "found": true
+            },
+            {
+              "value": "2.5",
+              "found": true
+            }
+          ]
+        },
+        {
+          "engine": "whisper",
+          "raw": " Continue CPAP at 5 over 15 centimeters of water. Residual AHI is 2.5.\n",
+          "formatted": "Continue CPAP at 5/15 centimeters of water Residual AHI is 2.5",
+          "elapsedMs": 357,
+          "durationSeconds": 7.83,
+          "wordErrors": 0,
+          "referenceWords": 11,
+          "critical": [
+            {
+              "value": "5/15",
+              "found": true
+            },
+            {
+              "value": "2.5",
+              "found": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "MicrosoftZiraDesktop-bilevel",
+      "expected": "Change BiPAP to 16/8 the patient denies shortness of breath and chest pain",
+      "critical": [
+        "16/8",
+        "denies"
+      ],
+      "spoken": "Change BiPAP to sixteen over eight. The patient denies shortness of breath and chest pain.",
+      "voice": "Microsoft Zira Desktop",
+      "file": "MicrosoftZiraDesktop-bilevel.wav",
+      "runs": [
+        {
+          "engine": "whisper",
+          "raw": " Change BiPAP to 16 over 8. The patient denies shortness of breath and chest pain.\n",
+          "formatted": "Change BiPAP to 16/8 The patient denies shortness of breath and chest pain",
+          "elapsedMs": 369,
+          "durationSeconds": 6.59,
+          "wordErrors": 0,
+          "referenceWords": 13,
+          "critical": [
+            {
+              "value": "16/8",
+              "found": true
+            },
+            {
+              "value": "denies",
+              "found": true
+            }
+          ]
+        },
+        {
+          "engine": "nemotron",
+          "raw": "change by pap to sixteen over eight the patient denies shortness of breath and chest pain",
+          "formatted": "Change BiPAP to 16/8 the patient denies shortness of breath and chest pain",
+          "elapsedMs": 44,
+          "durationSeconds": 6.59,
+          "wordErrors": 0,
+          "referenceWords": 13,
+          "critical": [
+            {
+              "value": "16/8",
+              "found": true
+            },
+            {
+              "value": "denies",
+              "found": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "MicrosoftZiraDesktop-dose",
+      "expected": "Take 2.5 milligrams nightly do not increase to 25 milligrams",
+      "critical": [
+        "2.5",
+        "25",
+        "not"
+      ],
+      "spoken": "Take two point five milligrams nightly. Do not increase to twenty five milligrams.",
+      "voice": "Microsoft Zira Desktop",
+      "file": "MicrosoftZiraDesktop-dose.wav",
+      "runs": [
+        {
+          "engine": "nemotron",
+          "raw": "take two point five milligrams nightly do not increase to twenty five milligrams",
+          "formatted": "Take 2.5 milligrams nightly do not increase to twenty five milligrams",
+          "elapsedMs": 40,
+          "durationSeconds": 6.49,
+          "wordErrors": 0,
+          "referenceWords": 10,
+          "critical": [
+            {
+              "value": "2.5",
+              "found": true
+            },
+            {
+              "value": "25",
+              "found": true
+            },
+            {
+              "value": "not",
+              "found": true
+            }
+          ]
+        },
+        {
+          "engine": "whisper",
+          "raw": " Take 2.5 milligrams nightly. Do not increase to 25 milligrams.\n",
+          "formatted": "Take 2.5 milligrams nightly Do not increase to 25 milligrams",
+          "elapsedMs": 298,
+          "durationSeconds": 6.49,
+          "wordErrors": 0,
+          "referenceWords": 10,
+          "critical": [
+            {
+              "value": "2.5",
+              "found": true
+            },
+            {
+              "value": "25",
+              "found": true
+            },
+            {
+              "value": "not",
+              "found": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "MicrosoftZiraDesktop-sleep",
+      "expected": "Obstructive sleep apnea with excessive daytime sleepiness continue modafinil and review the polysomnography results",
+      "critical": [
+        "modafinil",
+        "polysomnography"
+      ],
+      "spoken": "Obstructive sleep apnea with excessive daytime sleepiness. Continue modafinil and review the polysomnography results.",
+      "voice": "Microsoft Zira Desktop",
+      "file": "MicrosoftZiraDesktop-sleep.wav",
+      "runs": [
+        {
+          "engine": "whisper",
+          "raw": " Obstructive sleep apnea with excessive daytime sleepiness. Continue modafinil and review the polysomnography results.\n",
+          "formatted": "Obstructive sleep apnea with excessive daytime sleepiness Continue modafinil and review the polysomnography results",
+          "elapsedMs": 436,
+          "durationSeconds": 8.38,
+          "wordErrors": 0,
+          "referenceWords": 14,
+          "critical": [
+            {
+              "value": "modafinil",
+              "found": true
+            },
+            {
+              "value": "polysomnography",
+              "found": true
+            }
+          ]
+        },
+        {
+          "engine": "nemotron",
+          "raw": "obstructive sleep apnea with excessive daytime sleepiness continue modafinil and review the polysomnography results",
+          "formatted": "Obstructive sleep apnea with excessive daytime sleepiness continue modafinil and review the polysomnography results",
+          "elapsedMs": 73,
+          "durationSeconds": 8.38,
+          "wordErrors": 0,
+          "referenceWords": 14,
+          "critical": [
+            {
+              "value": "modafinil",
+              "found": true
+            },
+            {
+              "value": "polysomnography",
+              "found": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "MicrosoftZiraDesktop-metrics",
+      "expected": "Usage greater than 4 hours is 93 percent mask leak is 12.6 liters per minute",
+      "critical": [
+        "93",
+        "12.6"
+      ],
+      "spoken": "Usage greater than four hours is ninety three percent. Mask leak is twelve point six liters per minute.",
+      "voice": "Microsoft Zira Desktop",
+      "file": "MicrosoftZiraDesktop-metrics.wav",
+      "runs": [
+        {
+          "engine": "nemotron",
+          "raw": "usage greater than four hours is ninety three percent mask leak is twelve point six liters per minute",
+          "formatted": "Usage greater than four hours is ninety three percent mask leak is 12.6 liters per minute",
+          "elapsedMs": 53,
+          "durationSeconds": 7.36,
+          "wordErrors": 0,
+          "referenceWords": 15,
+          "critical": [
+            {
+              "value": "93",
+              "found": true
+            },
+            {
+              "value": "12.6",
+              "found": true
+            }
+          ]
+        },
+        {
+          "engine": "whisper",
+          "raw": " Usage greater than four hours is 93%. Mask leak is 12.6 liters per minute.\n",
+          "formatted": "Usage greater than four hours is 93% Mask leak is 12.6 liters per minute",
+          "elapsedMs": 330,
+          "durationSeconds": 7.36,
+          "wordErrors": 0,
+          "referenceWords": 15,
+          "critical": [
+            {
+              "value": "93",
+              "found": true
+            },
+            {
+              "value": "12.6",
+              "found": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "MicrosoftZiraDesktop-commands",
+      "expected": "Assessment:\nSleep apnea.\n\nContinue therapy, follow up in 6 weeks.",
+      "critical": [
+        "6"
+      ],
+      "spoken": "Assessment colon new line sleep apnea period new paragraph continue therapy comma follow up in six weeks period",
+      "voice": "Microsoft Zira Desktop",
+      "file": "MicrosoftZiraDesktop-commands.wav",
+      "runs": [
+        {
+          "engine": "whisper",
+          "raw": " Assessment colon new line sleep apnea period new paragraph continue therapy comma follow-up in six weeks period.\n",
+          "formatted": "Assessment:\nSleep apnea.\n\nContinue therapy, follow-up in six weeks.",
+          "elapsedMs": 394,
+          "durationSeconds": 7.35,
+          "wordErrors": 0,
+          "referenceWords": 10,
+          "critical": [
+            {
+              "value": "6",
+              "found": true
+            }
+          ]
+        },
+        {
+          "engine": "nemotron",
+          "raw": "assessment colon new line sleep apnea period new paragraph continue therapy follow up in six weeks period",
+          "formatted": "Assessment:\nSleep apnea.\n\nContinue therapy follow up in six weeks.",
+          "elapsedMs": 74,
+          "durationSeconds": 7.35,
+          "wordErrors": 0,
+          "referenceWords": 10,
+          "critical": [
+            {
+              "value": "6",
+              "found": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "MicrosoftZiraDesktop-armodafinil",
+      "expected": "The patient takes armodafinil in the morning",
+      "critical": [
+        "armodafinil"
+      ],
+      "spoken": "The patient takes armodafinil in the morning.",
+      "voice": "Microsoft Zira Desktop",
+      "file": "MicrosoftZiraDesktop-armodafinil.wav",
+      "runs": [
+        {
+          "engine": "nemotron",
+          "raw": "the patient takes armodafinil in the morning",
+          "formatted": "The patient takes armodafinil in the morning",
+          "elapsedMs": 32,
+          "durationSeconds": 3.12,
+          "wordErrors": 0,
+          "referenceWords": 7,
+          "critical": [
+            {
+              "value": "armodafinil",
+              "found": true
+            }
+          ]
+        },
+        {
+          "engine": "whisper",
+          "raw": " The patient takes armodafinil in the morning.\n",
+          "formatted": "The patient takes armodafinil in the morning",
+          "elapsedMs": 237,
+          "durationSeconds": 3.12,
+          "wordErrors": 0,
+          "referenceWords": 7,
+          "critical": [
+            {
+              "value": "armodafinil",
+              "found": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "MicrosoftZiraDesktop-solriamfetol",
+      "expected": "The patient stopped solriamfetol because of side effects",
+      "critical": [
+        "solriamfetol",
+        "stopped"
+      ],
+      "spoken": "The patient stopped solriamfetol because of side effects.",
+      "voice": "Microsoft Zira Desktop",
+      "file": "MicrosoftZiraDesktop-solriamfetol.wav",
+      "runs": [
+        {
+          "engine": "whisper",
+          "raw": " The patient stops all rheumatism because of side effects.\n",
+          "formatted": "The patient stops all rheumatism because of side effects",
+          "elapsedMs": 257,
+          "durationSeconds": 4.32,
+          "wordErrors": 3,
+          "referenceWords": 8,
+          "critical": [
+            {
+              "value": "solriamfetol",
+              "found": false
+            },
+            {
+              "value": "stopped",
+              "found": false
+            }
+          ]
+        },
+        {
+          "engine": "nemotron",
+          "raw": "the patient stops all rhymphetol because of side effects",
+          "formatted": "The patient stops all rhymphetol because of side effects",
+          "elapsedMs": 34,
+          "durationSeconds": 4.32,
+          "wordErrors": 3,
+          "referenceWords": 8,
+          "critical": [
+            {
+              "value": "solriamfetol",
+              "found": false
+            },
+            {
+              "value": "stopped",
+              "found": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "MicrosoftZiraDesktop-pitolisant",
+      "expected": "Discuss pitolisant at the next appointment",
+      "critical": [
+        "pitolisant"
+      ],
+      "spoken": "Discuss pitolisant at the next appointment.",
+      "voice": "Microsoft Zira Desktop",
+      "file": "MicrosoftZiraDesktop-pitolisant.wav",
+      "runs": [
+        {
+          "engine": "nemotron",
+          "raw": "discuss pitalazant at the next appointment",
+          "formatted": "Discuss pitalazant at the next appointment",
+          "elapsedMs": 29,
+          "durationSeconds": 3.17,
+          "wordErrors": 1,
+          "referenceWords": 6,
+          "critical": [
+            {
+              "value": "pitolisant",
+              "found": false
+            }
+          ]
+        },
+        {
+          "engine": "whisper",
+          "raw": " Discuss patalasant at the next appointment.\n",
+          "formatted": "Discuss patalasant at the next appointment",
+          "elapsedMs": 228,
+          "durationSeconds": 3.17,
+          "wordErrors": 1,
+          "referenceWords": 6,
+          "critical": [
+            {
+              "value": "pitolisant",
+              "found": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "MicrosoftZiraDesktop-oxybate",
+      "expected": "The patient is not taking sodium oxybate",
+      "critical": [
+        "sodium",
+        "oxybate",
+        "not"
+      ],
+      "spoken": "The patient is not taking sodium oxybate.",
+      "voice": "Microsoft Zira Desktop",
+      "file": "MicrosoftZiraDesktop-oxybate.wav",
+      "runs": [
+        {
+          "engine": "whisper",
+          "raw": " The patient is not taking sodium oxybate.\n",
+          "formatted": "The patient is not taking sodium oxybate",
+          "elapsedMs": 221,
+          "durationSeconds": 3.28,
+          "wordErrors": 0,
+          "referenceWords": 7,
+          "critical": [
+            {
+              "value": "sodium",
+              "found": true
+            },
+            {
+              "value": "oxybate",
+              "found": true
+            },
+            {
+              "value": "not",
+              "found": true
+            }
+          ]
+        },
+        {
+          "engine": "nemotron",
+          "raw": "the patient is not taking sodium oxybate",
+          "formatted": "The patient is not taking sodium oxybate",
+          "elapsedMs": 30,
+          "durationSeconds": 3.28,
+          "wordErrors": 0,
+          "referenceWords": 7,
+          "critical": [
+            {
+              "value": "sodium",
+              "found": true
+            },
+            {
+              "value": "oxybate",
+              "found": true
+            },
+            {
+              "value": "not",
+              "found": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "MicrosoftZiraDesktop-negative",
+      "expected": "The patient denies chest pain continue the current therapy and follow up next month",
+      "critical": [
+        "denies"
+      ],
+      "spoken": "The patient denies chest pain. Continue the current therapy and follow up next month.",
+      "voice": "Microsoft Zira Desktop",
+      "file": "MicrosoftZiraDesktop-negative.wav",
+      "runs": [
+        {
+          "engine": "nemotron",
+          "raw": "the patient denies chest pain continue the current therapy and follow up next month",
+          "formatted": "The patient denies chest pain continue the current therapy and follow up next month",
+          "elapsedMs": 51,
+          "durationSeconds": 6.24,
+          "wordErrors": 0,
+          "referenceWords": 14,
+          "critical": [
+            {
+              "value": "denies",
+              "found": true
+            }
+          ]
+        },
+        {
+          "engine": "whisper",
+          "raw": " The patient denies chest pain. Continue the current therapy and follow up next month.\n",
+          "formatted": "The patient denies chest pain Continue the current therapy and follow up next month",
+          "elapsedMs": 312,
+          "durationSeconds": 6.24,
+          "wordErrors": 0,
+          "referenceWords": 14,
+          "critical": [
+            {
+              "value": "denies",
+              "found": true
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

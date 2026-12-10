@@ -1,0 +1,113 @@
+{
+  "contexts": [
+    {
+      "phrases": [
+        "bipap",
+        "cpap",
+        "ahi"
+      ],
+      "boost": 0.5
+    },
+    {
+      "phrases": [
+        "modafinil",
+        "armodafinil",
+        "solriamfetol",
+        "pitolisant",
+        "sodium oxybate",
+        "polysomnography"
+      ],
+      "boost": 2
+    }
+  ],
+  "results": [
+    {
+      "id": "MicrosoftDavidDesktop-pressure",
+      "text": "continue cpap at five over fifteen centimeters of water residual ahi is two point five"
+    },
+    {
+      "id": "MicrosoftDavidDesktop-bilevel",
+      "text": "change by pap to sixteen over eight the patient denies shortness of breath and chest pain"
+    },
+    {
+      "id": "MicrosoftDavidDesktop-dose",
+      "text": "take two point five milligrams nightly do not increase to twenty five milligrams"
+    },
+    {
+      "id": "MicrosoftDavidDesktop-sleep",
+      "text": "obstructive sleep apnea with excessive daytime sleepiness continue modafinil and review the polysomnography results"
+    },
+    {
+      "id": "MicrosoftDavidDesktop-metrics",
+      "text": "usage greater than four hours is ninety three percent ask leak is twelve point six litres per minute"
+    },
+    {
+      "id": "MicrosoftDavidDesktop-commands",
+      "text": "assessment colon new line sleep apnea period new paragraph continue therapy comma follow up in six weeks period"
+    },
+    {
+      "id": "MicrosoftDavidDesktop-armodafinil",
+      "text": "the patient takes armodafinil in the morning"
+    },
+    {
+      "id": "MicrosoftDavidDesktop-solriamfetol",
+      "text": "the patient sold solriamfetol because of side effects"
+    },
+    {
+      "id": "MicrosoftDavidDesktop-pitolisant",
+      "text": "discuss pitolisant at the next appointment"
+    },
+    {
+      "id": "MicrosoftDavidDesktop-oxybate",
+      "text": "the patient is not taking sodium oxybate"
+    },
+    {
+      "id": "MicrosoftDavidDesktop-negative",
+      "text": "the patient denies chest pain continue the current therapy and follow up next month"
+    },
+    {
+      "id": "MicrosoftZiraDesktop-pressure",
+      "text": "continue cpap at five over fifteen centimeters of water residual ahi is two point five"
+    },
+    {
+      "id": "MicrosoftZiraDesktop-bilevel",
+      "text": "change by a p to sixteen over eight the patient denies shortness of breath and chest pain"
+    },
+    {
+      "id": "MicrosoftZiraDesktop-dose",
+      "text": "take two point five milligrams nightly do not increase to twenty five milligrams"
+    },
+    {
+      "id": "MicrosoftZiraDesktop-sleep",
+      "text": "obstructive sleep apnea with excessive daytime sleepiness continue modafinil and review the polysomnography results"
+    },
+    {
+      "id": "MicrosoftZiraDesktop-metrics",
+      "text": "usage greater than four hours is ninety three percent mask leak is twelve point six liters per minute"
+    },
+    {
+      "id": "MicrosoftZiraDesktop-commands",
+      "text": "assessment colon new line sleep apnea period new paragraph continue therapy follow up in six weeks period"
+    },
+    {
+      "id": "MicrosoftZiraDesktop-armodafinil",
+      "text": "the patient takes armodafinil in the morning"
+    },
+    {
+      "id": "MicrosoftZiraDesktop-solriamfetol",
+      "text": "the patient solves a rhymphetol because of side effects"
+    },
+    {
+      "id": "MicrosoftZiraDesktop-pitolisant",
+      "text": "discuss pitolisant at the next appointment"
+    },
+    {
+      "id": "MicrosoftZiraDesktop-oxybate",
+      "text": "the patient is not taking sodium oxybate"
+    },
+    {
+      "id": "MicrosoftZiraDesktop-negative",
+      "text": "the patient denies chest pain continue the current therapy and follow up next month"
+    }
+  ]
+}

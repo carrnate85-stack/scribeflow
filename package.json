@@ -1,18 +1,20 @@
 {
   "name": "scribeflow-clinical-dictation",
-  "version": "0.1.22",
+  "version": "0.1.52",
   "private": true,
   "packageManager": "pnpm@11.9.0",
   "engines": {
     "node": ">=22.13.0"
   },
   "scripts": {
-    "dev": "vinext dev",
+    "dev": "vinext dev --hostname 127.0.0.1 --port 43110",
     "build": "vinext build",
-    "start": "vinext start",
-    "test": "pnpm run build && node --test tests/rendered-html.test.mjs tests/pdf-delete.test.mjs tests/whisper-release.test.mjs tests/document-storage.test.mjs tests/library-sync.test.mjs",
-    "lint": "eslint . --ignore-pattern dist --ignore-pattern .next",
-    "db:generate": "drizzle-kit generate"
+    "start": "vinext start --hostname 127.0.0.1 --port 43110",
+    "test": "pnpm run typecheck && pnpm run lint && pnpm run build && node --test tests/*.test.mjs",
+    "lint": "node node_modules/eslint/bin/eslint.js app scripts tests worker db vite.config.ts next.config.ts eslint.config.mjs --max-warnings 0",
+    "db:generate": "drizzle-kit generate",
+    "typecheck": "node node_modules/typescript/bin/tsc --noEmit --incremental false",
+    "types:generate": "node node_modules/wrangler/bin/wrangler.js types worker-configuration.d.ts --config worker/wrangler.types.json"
   },
   "dependencies": {
     "@huggingface/transformers": "3.8.1",
@@ -34,6 +36,7 @@
     "eslint": "9.39.4",
     "eslint-config-next": "16.2.6",
     "react-server-dom-webpack": "19.2.6",
+    "react-test-renderer": "19.2.6",
     "tailwindcss": "4.2.1",
     "typescript": "5.9.3",
     "vinext": "0.0.50",
