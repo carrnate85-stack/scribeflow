@@ -56,6 +56,35 @@ Select **GPT Transcribe** from **Engine** beside **Mic**, enter your OpenAI API 
 - Create personal quicktexts that persist in the browser.
 - Copy the completed note to the clipboard for use in the destination record.
 
+## ScribeFlow Web
+
+ScribeFlow Web is the browser edition published to GitHub Pages from `main`.
+It lives side by side with the desktop app in this repository:
+
+- `github-pages/` is the web entry point, built with `pnpm build:web`.
+- `app/web-page.tsx` and `app/web-globals.css` are the web edition's page and
+  styles. The desktop app uses `app/page.tsx`, `app/hooks/`, `app/lib/`, and
+  `app/globals.css`, so changes to one edition do not affect the other.
+- `pnpm test:web` and `pnpm test:web:browser` check the web edition.
+
+In ScribeFlow Web, **Paste context sheet** imports a patient context sheet as
+text. It names the patient and fills every matching dot phrase in the open
+note. Besides the intake fields, the sheet fills `.pastsurgicalhistory`,
+`.demographics`, `.diagnoses`, `.visitgoals`, `.symptoms`, `.plato`,
+`.providers`, `.orders`, `.previousnote`, and `.additional`. `.bmi` is
+calculated from height and weight when the sheet has no BMI. Answers ScribeFlow
+does not recognize go to `.additional`. Medications and family history marked
+N/A fill in as "None reported". Sections missing from the paste are named in
+the import message, and their dot phrases stay in the note. When a sheet covers
+several visits, the newest answer to each question wins: the practice's own
+lists, then Follow-up Forms, then Onboarding Forms. The sheet's HST data and
+matching study report fill `.hst`, and its Compliance section fills `.cpap`. Answers that
+belong together, such as Epworth ratings and their total, always come from one
+form.
+
+A dot phrase still waiting in the note is highlighted in light yellow, and the
+count is shown beside the word count. The highlight is drawn on screen only. It
+
 ## Development
 
 ```sh

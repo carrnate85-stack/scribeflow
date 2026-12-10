@@ -121,6 +121,12 @@ Copy-Item `
     -Destination (Join-Path $payloadRoot "dist") `
     -Recurse `
     -Force
+# The static web edition carries a public fallback library. The desktop app
+# never reads that asset, and user templates must not ride inside installers.
+$webLibraryFallback = Join-Path $payloadRoot "dist\client\shared-library.json"
+if (Test-Path -LiteralPath $webLibraryFallback -PathType Leaf) {
+    Remove-Item -LiteralPath $webLibraryFallback -Force
+}
 Copy-Item `
     -LiteralPath (Join-Path $projectRoot "scripts") `
     -Destination (Join-Path $payloadRoot "scripts") `
