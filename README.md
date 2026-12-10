@@ -16,7 +16,16 @@ note. Besides the intake fields, the sheet fills `.pastsurgicalhistory`,
 calculated from height and weight when the sheet has no BMI. Answers ScribeFlow
 does not recognize go to `.additional`. Medications and family history marked
 N/A fill in as "None reported". Sections missing from the paste are named in
-the import message, and their dot phrases stay in the note.
+the import message, and their dot phrases stay in the note. When a sheet covers
+several visits, the newest answer to each question wins: the practice's own
+lists, then Follow-up Forms, then Onboarding Forms. The sheet's HST data and
+matching study report fill `.hst`, and its Compliance section fills `.cpap`. Answers that
+belong together, such as Epworth ratings and their total, always come from one
+form.
+
+A dot phrase still waiting in the note is highlighted in light yellow, and the
+count is shown beside the word count. The highlight is drawn on screen only. It
+is not part of the note and is never copied.
 
 PAP compliance reports have a separate local upload control. The `.cpap` field
 inserts a concise summary of usage, machine settings, 95th-percentile pressure

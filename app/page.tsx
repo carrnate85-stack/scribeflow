@@ -246,7 +246,6 @@ const pdfFieldTokens = [
   ".previousnote",
   ".additional",
 ] as const;
-const contextSheetTokens = pdfFieldTokens.slice(pdfFieldTokens.indexOf(".pastsurgicalhistory"));
 
 type PdfFieldToken = (typeof pdfFieldTokens)[number];
 
@@ -1229,7 +1228,8 @@ function extractHstSummary(text: string) {
         Math.max(0, match.index - 18),
         match.index,
       );
-      if (/supine|non[- ]?supine/i.test(prefix)) continue;
+      // A positional or REM-only index is not the overall index.
+      if (/supine|non[- ]?supine|\bN?REM\s*$/i.test(prefix)) continue;
       return { label: match[1], value: match[2] };
     }
     return undefined;
@@ -1480,43 +1480,61 @@ function resolveMeasurementTokens(
   if (!measurements) return content;
   const fieldValue = (value: string | undefined, fallback: string) =>
     value ? (forHtml ? plainTextToHtml(value) : value) : fallback;
-  return content
-    .replace(/\.cpap\b/gi, fieldValue(measurements.cpap, ".cpap"))
-    .replace(/\.hst\b/gi, fieldValue(measurements.hst, ".hst"))
-    .replace(
-      /\.sleepquestionnaire\b/gi,
-      fieldValue(measurements.sleepQuestionnaire, ".sleepquestionnaire"),
-    )
-    .replace(
-      /\.familyhistory\b/gi,
-      fieldValue(measurements.familyHistory, ".familyhistory"),
-    )
-    .replace(
-      /\.socialhistory\b/gi,
-      fieldValue(measurements.socialHistory, ".socialhistory"),
-    )
-    .replace(
-      /\.pastmedicalhistory\b/gi,
-      fieldValue(measurements.pastMedicalHistory, ".pastmedicalhistory"),
-    )
-    .replace(/\.name\b/gi, fieldValue(measurements.name, ".name"))
-    .replace(/\.age\b/gi, fieldValue(measurements.age, ".age"))
-    .replace(/\.gender\b/gi, fieldValue(measurements.gender, ".gender"))
-    .replace(/\.height\b/gi, fieldValue(measurements.height, ".height"))
-    .replace(/\.weight\b/gi, fieldValue(measurements.weight, ".weight"))
-    .replace(/\.bmi\b/gi, fieldValue(measurements.bmi, ".bmi"))
-    .replace(/\.meds\b/gi, fieldValue(measurements.meds, ".meds"))
-    .replace(
-      /\.allergies\b/gi,
-      fieldValue(measurements.allergies, ".allergies"),
-    )
-    .replace(/\.ess\b/gi, fieldValue(measurements.ess, ".ess"))
-    .replace(/\.([a-z]+)\b/gi, (token, name: string) => {
-      const key = name.toLowerCase();
-      if (!contextSheetTokens.some((allowed) => allowed === "." + key)) return token;
-      const field = (Object.keys(measurements) as (keyof PdfMeasurements)[]).find((candidate) => candidate.toLowerCase() === key);
-      return fieldValue(field && measurements[field], token);
-    });
+  // One pass, so text inside an imported value, such as "1.Weight loss", is never mistaken for a dot phrase.
+  return content.replace(/\.([a-z]+)\b/gi, (token, name: string) => {
+    const key = name.toLowerCase();
+    if (!pdfFieldTokens.some((allowed) => allowed === "." + key)) return token;
+    const field = (Object.keys(measurements) as (keyof PdfMeasurements)[]).find((candidate) => candidate.toLowerCase() === key);
+    return fieldValue(field && measurements[field], token);
+  });
+}
+
+/** Matches any of the given dot phrases, such as ".hst" or a Quicktext shortcut. Longer names are tried first. */
+function dotPhrasePattern(tokens: readonly string[]) {
+  const names = [...new Set(tokens.map((token) => token.trim().replace(/^\./, "").toLowerCase()).filter(Boolean))]
+    .sort((a, b) => b.length - a.length)
+    .map((name) => name.replace(/[.*+?^${}()|[\]\\-]/g, "\\$&"));
+  return names.length ? new RegExp(`(?<![\\w.])\\.(?:${names.join("|")})(?!\\w)`, "gi") : undefined;
+}
+
+/** Ranges of the pattern in the note's visible text, matched across inline formatting but not across lines. */
+function tokenRanges(editor: HTMLElement, pattern: RegExp) {
+  const ranges: Range[] = [];
+  let nodes: Text[] = [];
+  function finishLine() {
+    if (!nodes.length) return;
+    const text = nodes.map((node) => node.data).join("");
+    for (const match of text.matchAll(pattern)) {
+      const start = match.index;
+      const end = start + match[0].length;
+      const range = document.createRange();
+      let offset = 0;
+      for (const node of nodes) {
+        const next = offset + node.length;
+        if (start >= offset && start < next) range.setStart(node, start - offset);
+        if (end > offset && end <= next) {
+          range.setEnd(node, end - offset);
+          break;
+        }
+        offset = next;
+      }
+      ranges.push(range);
+    }
+    nodes = [];
+  }
+  function visit(node: Node) {
+    if (node instanceof Text) {
+      nodes.push(node);
+    } else if (node instanceof HTMLElement) {
+      const boundary = node.matches("br, div, p, li, ul, ol, h1, h2, h3, h4, h5, h6, pre, blockquote, td, th, hr");
+      if (boundary) finishLine();
+      if (!node.hidden && !node.matches("script, style")) node.childNodes.forEach(visit);
+      if (boundary) finishLine();
+    }
+  }
+  editor.childNodes.forEach(visit);
+  finishLine();
+  return ranges;
 }
 
 function formatDuration(totalSeconds: number) {
@@ -1673,7 +1691,7 @@ function collapseRepeatedWhisperPhrases(text: string) {
 
 type FollowUpParser = (text: string, kind: "intake" | "cpap") => Partial<PdfMeasurements>;
 
-type ContextSheetParser = (text: string) => { fields: Partial<PdfMeasurements>; sections: unknown[]; missing: string[]; birthTime?: number };
+type ContextSheetParser = (text: string, summarizeHst?: (text: string) => string | undefined) => { fields: Partial<PdfMeasurements>; sections: unknown[]; missing: string[]; birthTime?: number };
 
 export default function Home({ parseFollowUp, parseContextSheet }: { parseFollowUp?: FollowUpParser; parseContextSheet?: ContextSheetParser } = {}) {
   const [note, setNote] = useState("");
@@ -2518,7 +2536,7 @@ export default function Home({ parseFollowUp, parseContextSheet }: { parseFollow
     if (!parseContextSheet || isScanningPdf) return;
     let parsed: ReturnType<ContextSheetParser>;
     try {
-      parsed = parseContextSheet(contextPasteText);
+      parsed = parseContextSheet(contextPasteText, extractHstSummary);
     } catch (error) {
       const message = error instanceof Error ? error.message : "This context sheet could not be read";
       setPdfStatus(message);
@@ -2559,6 +2577,9 @@ export default function Home({ parseFollowUp, parseContextSheet }: { parseFollow
     }
     const blank = parsed.missing.length ? `. Blank on this sheet: ${parsed.missing.join(", ")}` : "";
     setPdfStatus(`Context sheet imported with ${parsed.sections.length} sections${blank}`);
+    // A sheet with several visits also carries the latest sleep study and PAP compliance.
+    if (measurements.hst) setHstStatus("HST summary ready for .hst");
+    if (measurements.cpap) setPapPdfStatus("PAP compliance summary ready for .cpap");
     setToast(`Context sheet imported${blank}`);
     closeContextPaste();
   }
@@ -6315,6 +6336,28 @@ export default function Home({ parseFollowUp, parseContextSheet }: { parseFollow
   }, [refreshMicrophones, refreshWhisperInstallStatus]);
 
   const wordCount = note.trim() ? note.trim().split(/\s+/).length : 0;
+  // Dot phrases still waiting in the note are marked in yellow. The marks are painted over the text, so the note and what is copied from it stay unchanged.
+  const dotPhraseKey = [...pdfFieldTokens, ...quicktexts.map((item) => item.shortcut)].join("\n");
+  const unfilledPattern = useMemo(() => dotPhrasePattern(dotPhraseKey.split("\n")), [dotPhraseKey]);
+  const unfilledDotPhrases = unfilledPattern ? note.match(unfilledPattern)?.length ?? 0 : 0;
+  useEffect(() => {
+    const editor = noteRef.current;
+    if (!editor || !unfilledPattern || typeof Highlight === "undefined" || !CSS.highlights) return;
+    const highlights = CSS.highlights;
+    let frame = 0;
+    const mark = () => {
+      frame = 0;
+      highlights.set("unfilled-dot-phrase", new Highlight(...tokenRanges(editor, unfilledPattern)));
+    };
+    mark();
+    const observer = new MutationObserver(() => { frame ||= requestAnimationFrame(mark); });
+    observer.observe(editor, { childList: true, characterData: true, subtree: true });
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+      highlights.delete("unfilled-dot-phrase");
+    };
+  }, [unfilledPattern]);
   const activeEngineSupported =
     dictationEngine === "whisper"
       ? whisperSupported && whisperReady
@@ -6911,6 +6954,11 @@ export default function Home({ parseFollowUp, parseContextSheet }: { parseFollow
             <span>{new Intl.DateTimeFormat("en", { dateStyle: "medium" }).format(new Date())}</span>
             <span className="divider" />
             <span>{wordCount} words</span>
+            {unfilledDotPhrases > 0 && (
+              <span className="unfilled-count" title="Dot phrases still in the note are highlighted in yellow">
+                {unfilledDotPhrases} unfilled dot {unfilledDotPhrases === 1 ? "phrase" : "phrases"}
+              </span>
+            )}
           </div>
 
           {webEdition && (

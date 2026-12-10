@@ -113,6 +113,31 @@ test("a pasted context sheet fills every dot phrase without one section leaking 
       assert.ok(contextFields.includes(field));
       assert.ok(source.includes("." + field.toLowerCase()), `${field} needs a dot phrase`);
     }
+    // After a follow-up visit the newest answers win, and the study and compliance sections fill .hst and .cpap.
+    const visits = sheet.replace("## Onboarding Forms", [
+      "## Prior Sleep Studies", "### HST CheckMe: 09-05-2026 (2026-09-09)", "Date of Study: 09/05/2026", "INTERPRETATION: Mild obstructive sleep apnea.", "",
+      "## Compliance", "USAGE DAYS RECORDED: 30/30 days", "USAGE DAYS PERCENTAGE: 100%", "THERAPY MODE: AutoSet", "Min Pressure: 5 cmH2O", "Max Pressure: 15 cmH2O", "APNEA HYPOPNEA INDEX: 3.1", "",
+      "## HST Data Report", "RECORDING DATE: 09/05/2026", "AHI 3: 11.3", "SAO2 MIN: 81", "",
+      "## Follow-up Forms", "**Epworth Sleepiness Scale:**", "Reading: None", "Epworth Score: 0", "**Weight:**", "Pounds: 190", "Kg: N/A",
+      "**Current Sleep Treatment:**", "- CPAP/BiPAP machine", "Average Hours Slept: 7", "", "## Onboarding Forms",
+    ].join("\n"));
+    const summarize = text => text.split("\n").filter(line => /^(?:Recording Date|AHI 3%|Minimum SpO2|INTERPRETATION)/.test(line)).join(" | ");
+    const later = parseContextSheet(visits, summarize).fields;
+    assert.equal(later.ess, "Reading: None (0)\nTotal score: 0");
+    assert.equal(later.weight, "190 lbs (86.2 kg)");
+    assert.equal(later.height, "5 ft 3 in");
+    assert.equal(later.sleepQuestionnaire, "Current sleep treatment: CPAP/BiPAP machine\nAverage hours slept: 7\nReported at intake:\nSleep behaviors: Snoring");
+    assert.equal(later.hst, "Recording Date: 09/05/2026 | AHI 3%: 11.3 | Minimum SpO2: 81% | INTERPRETATION: Mild obstructive sleep apnea.");
+    assert.equal(later.cpap, "Usage days: 30/30 days (100%).\nSettings: AutoSet 5-15 cmH2O.\nResidual AHI: 3.1 events/hour.");
+    for (const field of ["hst", "cpap"]) assert.ok(contextFields.includes(field));
+    // An Epworth total is never shown with another visit's ratings, and each medication keeps its own status.
+    const mixed = parseContextSheet([
+      "## Demographics", "**Name:** Robin Example", "## Follow-up Forms", "**Epworth Sleepiness Scale:**", "N/A", "Epworth Score: 0",
+      "## Onboarding Forms", "**Epworth Sleepiness Scale:**", "Reading: High", "Epworth Score: 6",
+      "**Active Medications:**", "Status: ACTIVE", "Name: Alpha", "**Prescriptions:**", "N/A", "Status: STOPPED", "Name: Bravo", "**Prescriptions:**", "N/A",
+    ].join("\n")).fields;
+    assert.equal(mixed.ess, "Total score: 0");
+    assert.equal(mixed.meds, "Alpha\nBravo (stopped)");
     const plain = sheet.replace(/^#{1,6}\s+/gm, "").replace(/\*\*/g, "");
     assert.deepEqual({ ...parseContextSheet(plain).fields, age: undefined }, { ...fields, age: undefined });
     assert.throws(() => parseContextSheet("## Active Diagnoses\n- Snoring"), /Patient name not found/);
