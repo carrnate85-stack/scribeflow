@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "scribeflow-preview",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["-e", "process.env.SCRIBEFLOW_PORT='43120'; import('./scripts/portable-web-server.mjs')"],
+      "port": 43120
+    }
+  ]
+}

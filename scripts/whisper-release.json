@@ -1,14 +1,14 @@
 {
   "schemaVersion": 1,
-  "releaseVersion": "whisper-large-v3-r1",
+  "releaseVersion": "whisper-large-v3-r2",
   "displayName": "Whisper Large-v3",
   "downloadSizeLabel": "about 3.1 GB",
   "runtime": {
     "source": "ggml-org/whisper.cpp",
-    "version": "v1.9.1",
+    "version": "v1.9.2",
     "archiveName": "whisper-cublas-12.4.0-bin-x64.zip",
-    "url": "https://github.com/ggml-org/whisper.cpp/releases/download/v1.9.1/whisper-cublas-12.4.0-bin-x64.zip",
-    "sha256": "106A2030EFF8998E4EF320FE72E263A78449E9040386EE27C41EA80B001B601B"
+    "url": "https://github.com/ggml-org/whisper.cpp/releases/download/v1.9.2/whisper-cublas-12.4.0-bin-x64.zip",
+    "sha256": "443110DDAAD70D4290AB2E77179E31CF712035BBC4FAD56BB4519A90C917B39C"
   },
   "model": {
     "id": "ggml-large-v3",

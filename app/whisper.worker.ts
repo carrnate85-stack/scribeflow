@@ -1,10 +1,7 @@
 /// <reference lib="webworker" />
 
-import {
-  env,
-  pipeline,
-  type AutomaticSpeechRecognitionPipeline,
-} from "@huggingface/transformers";
+import { env, pipeline } from "@huggingface/transformers";
+import type { AutomaticSpeechRecognitionPipeline } from "@huggingface/transformers";
 
 type WhisperRequest =
   | { type: "load" }
@@ -24,16 +21,15 @@ const localModelId = "whisper-large-v3-ONNX";
 
 env.allowLocalModels = true;
 env.allowRemoteModels = false;
-env.localModelPath = "http://127.0.0.1:3001/models/";
+env.localModelPath = "http://127.0.0.1:43111/models/";
 env.useBrowserCache = false;
-const onnxWasmEnvironment = env.backends.onnx.wasm;
-if (!onnxWasmEnvironment) {
-  throw new Error("The ONNX WASM runtime is unavailable in this worker");
-}
-onnxWasmEnvironment.wasmPaths = "/wasm/";
+// Narrow this configuration surface instead of instantiating every ONNX backend union.
+const wasmSettings = (env as unknown as {
+  backends: { onnx: { wasm: { wasmPaths: string } } };
+}).backends.onnx.wasm;
+wasmSettings.wasmPaths = "/wasm/";
 
-let transcriberPromise: Promise<AutomaticSpeechRecognitionPipeline> | null =
-  null;
+let transcriberPromise: Promise<AutomaticSpeechRecognitionPipeline> | null = null;
 let transcriptionQueue = Promise.resolve();
 
 function getTranscriber() {

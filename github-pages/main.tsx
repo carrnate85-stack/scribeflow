@@ -2,8 +2,8 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { parseContextSheet } from "./context-sheet";
 import { parseFollowUp } from "./follow-up";
-import Home from "../app/page";
-import "../app/globals.css";
+import Home from "../app/web-page";
+import "../app/web-globals.css";
 
 const root = document.getElementById("root");
 

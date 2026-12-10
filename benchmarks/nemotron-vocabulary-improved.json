@@ -1,0 +1,640 @@
+{
+  "generatedAt": "2026-10-29T13:31:45.271Z",
+  "method": "12 synthetic Windows TTS clips, two en-US voices; same WAVs, English, specialty vocabulary and app formatting; warmed models; alternating sequential request order. WER ignores case/punctuation, normalizes number words and mg/percent. Critical checks require exact normalized tokens. Not a human-voice or clinical validation.",
+  "summary": {
+    "whisper": {
+      "clips": 12,
+      "wordErrors": 0,
+      "referenceWords": 146,
+      "normalizedWerPercent": 0,
+      "medianRequestMs": 365,
+      "meanRequestMs": 383,
+      "criticalPassed": 24,
+      "criticalTotal": 24
+    },
+    "nemotron": {
+      "clips": 12,
+      "wordErrors": 0,
+      "referenceWords": 146,
+      "normalizedWerPercent": 0,
+      "medianRequestMs": 57,
+      "meanRequestMs": 61,
+      "criticalPassed": 24,
+      "criticalTotal": 24
+    }
+  },
+  "results": [
+    {
+      "id": "MicrosoftDavidDesktop-pressure",
+      "expected": "Continue CPAP at 5/15 centimeters of water residual AHI is 2.5",
+      "critical": [
+        "5/15",
+        "2.5"
+      ],
+      "spoken": "Continue C P A P at five over fifteen centimeters of water. Residual A H I is two point five.",
+      "voice": "Microsoft David Desktop",
+      "file": "MicrosoftDavidDesktop-pressure.wav",
+      "runs": [
+        {
+          "engine": "whisper",
+          "raw": " Continue CPAP at 5 over 15 centimeters of water. Residual AHI is 2.5.\n",
+          "formatted": "Continue CPAP at 5/15 centimeters of water Residual AHI is 2.5",
+          "elapsedMs": 354,
+          "durationSeconds": 7.8,
+          "wordErrors": 0,
+          "referenceWords": 11,
+          "critical": [
+            {
+              "value": "5/15",
+              "found": true
+            },
+            {
+              "value": "2.5",
+              "found": true
+            }
+          ]
+        },
+        {
+          "engine": "nemotron",
+          "raw": "continue cpap at five over fifteen centimeters of water residual ahi is two point five",
+          "formatted": "Continue CPAP at 5/15 centimeters of water residual AHI is 2.5",
+          "elapsedMs": 55,
+          "durationSeconds": 7.8,
+          "wordErrors": 0,
+          "referenceWords": 11,
+          "critical": [
+            {
+              "value": "5/15",
+              "found": true
+            },
+            {
+              "value": "2.5",
+              "found": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "MicrosoftDavidDesktop-bilevel",
+      "expected": "Change BiPAP to 16/8 the patient denies shortness of breath and chest pain",
+      "critical": [
+        "16/8",
+        "denies"
+      ],
+      "spoken": "Change BiPAP to sixteen over eight. The patient denies shortness of breath and chest pain.",
+      "voice": "Microsoft David Desktop",
+      "file": "MicrosoftDavidDesktop-bilevel.wav",
+      "runs": [
+        {
+          "engine": "nemotron",
+          "raw": "change by pap to sixteen over eight the patient denies shortness of breath and chest pain",
+          "formatted": "Change BiPAP to 16/8 the patient denies shortness of breath and chest pain",
+          "elapsedMs": 45,
+          "durationSeconds": 6.89,
+          "wordErrors": 0,
+          "referenceWords": 13,
+          "critical": [
+            {
+              "value": "16/8",
+              "found": true
+            },
+            {
+              "value": "denies",
+              "found": true
+            }
+          ]
+        },
+        {
+          "engine": "whisper",
+          "raw": " Change BiPAP to 16 over 8. The patient denies shortness of breath and chest pain.\n",
+          "formatted": "Change BiPAP to 16/8 The patient denies shortness of breath and chest pain",
+          "elapsedMs": 365,
+          "durationSeconds": 6.89,
+          "wordErrors": 0,
+          "referenceWords": 13,
+          "critical": [
+            {
+              "value": "16/8",
+              "found": true
+            },
+            {
+              "value": "denies",
+              "found": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "MicrosoftDavidDesktop-dose",
+      "expected": "Take 2.5 milligrams nightly do not increase to 25 milligrams",
+      "critical": [
+        "2.5",
+        "25",
+        "not"
+      ],
+      "spoken": "Take two point five milligrams nightly. Do not increase to twenty five milligrams.",
+      "voice": "Microsoft David Desktop",
+      "file": "MicrosoftDavidDesktop-dose.wav",
+      "runs": [
+        {
+          "engine": "whisper",
+          "raw": " Take 2.5 mg nightly. Do not increase to 25 mg.\n",
+          "formatted": "Take 2.5 mg nightly Do not increase to 25 mg",
+          "elapsedMs": 359,
+          "durationSeconds": 6.47,
+          "wordErrors": 0,
+          "referenceWords": 10,
+          "critical": [
+            {
+              "value": "2.5",
+              "found": true
+            },
+            {
+              "value": "25",
+              "found": true
+            },
+            {
+              "value": "not",
+              "found": true
+            }
+          ]
+        },
+        {
+          "engine": "nemotron",
+          "raw": "take two point five milligrams nightly do not increase to twenty five milligrams",
+          "formatted": "Take 2.5 milligrams nightly do not increase to twenty five milligrams",
+          "elapsedMs": 60,
+          "durationSeconds": 6.47,
+          "wordErrors": 0,
+          "referenceWords": 10,
+          "critical": [
+            {
+              "value": "2.5",
+              "found": true
+            },
+            {
+              "value": "25",
+              "found": true
+            },
+            {
+              "value": "not",
+              "found": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "MicrosoftDavidDesktop-sleep",
+      "expected": "Obstructive sleep apnea with excessive daytime sleepiness continue modafinil and review the polysomnography results",
+      "critical": [
+        "modafinil",
+        "polysomnography"
+      ],
+      "spoken": "Obstructive sleep apnea with excessive daytime sleepiness. Continue modafinil and review the polysomnography results.",
+      "voice": "Microsoft David Desktop",
+      "file": "MicrosoftDavidDesktop-sleep.wav",
+      "runs": [
+        {
+          "engine": "nemotron",
+          "raw": "obstructive sleep apnea with excessive daytime sleepiness continue modafinil and review the polysomnography results",
+          "formatted": "Obstructive sleep apnea with excessive daytime sleepiness continue modafinil and review the polysomnography results",
+          "elapsedMs": 110,
+          "durationSeconds": 8.69,
+          "wordErrors": 0,
+          "referenceWords": 14,
+          "critical": [
+            {
+              "value": "modafinil",
+              "found": true
+            },
+            {
+              "value": "polysomnography",
+              "found": true
+            }
+          ]
+        },
+        {
+          "engine": "whisper",
+          "raw": " Obstructive sleep apnea with excessive daytime sleepiness. Continue modafinil and review the polysomnography results.\n",
+          "formatted": "Obstructive sleep apnea with excessive daytime sleepiness Continue modafinil and review the polysomnography results",
+          "elapsedMs": 535,
+          "durationSeconds": 8.69,
+          "wordErrors": 0,
+          "referenceWords": 14,
+          "critical": [
+            {
+              "value": "modafinil",
+              "found": true
+            },
+            {
+              "value": "polysomnography",
+              "found": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "MicrosoftDavidDesktop-metrics",
+      "expected": "Usage greater than 4 hours is 93 percent mask leak is 12.6 liters per minute",
+      "critical": [
+        "93",
+        "12.6"
+      ],
+      "spoken": "Usage greater than four hours is ninety three percent. Mask leak is twelve point six liters per minute.",
+      "voice": "Microsoft David Desktop",
+      "file": "MicrosoftDavidDesktop-metrics.wav",
+      "runs": [
+        {
+          "engine": "whisper",
+          "raw": " Usage greater than 4 hours is 93%. Mask leak is 12.6 liters per minute.\n",
+          "formatted": "Usage greater than 4 hours is 93% Mask leak is 12.6 liters per minute",
+          "elapsedMs": 363,
+          "durationSeconds": 7.49,
+          "wordErrors": 0,
+          "referenceWords": 15,
+          "critical": [
+            {
+              "value": "93",
+              "found": true
+            },
+            {
+              "value": "12.6",
+              "found": true
+            }
+          ]
+        },
+        {
+          "engine": "nemotron",
+          "raw": "usage greater than four hours is ninety three percent mask leak is twelve point six liters per minute",
+          "formatted": "Usage greater than four hours is ninety three percent mask leak is 12.6 liters per minute",
+          "elapsedMs": 48,
+          "durationSeconds": 7.49,
+          "wordErrors": 0,
+          "referenceWords": 15,
+          "critical": [
+            {
+              "value": "93",
+              "found": true
+            },
+            {
+              "value": "12.6",
+              "found": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "MicrosoftDavidDesktop-commands",
+      "expected": "Assessment:\nSleep apnea.\n\nContinue therapy, follow up in 6 weeks.",
+      "critical": [
+        "6"
+      ],
+      "spoken": "Assessment colon new line sleep apnea period new paragraph continue therapy comma follow up in six weeks period",
+      "voice": "Microsoft David Desktop",
+      "file": "MicrosoftDavidDesktop-commands.wav",
+      "runs": [
+        {
+          "engine": "nemotron",
+          "raw": "assessment colon new line sleep apnea period new paragraph continue therapy comma follow up in six weeks period",
+          "formatted": "Assessment:\nSleep apnea.\n\nContinue therapy, follow up in six weeks.",
+          "elapsedMs": 68,
+          "durationSeconds": 7.55,
+          "wordErrors": 0,
+          "referenceWords": 10,
+          "critical": [
+            {
+              "value": "6",
+              "found": true
+            }
+          ]
+        },
+        {
+          "engine": "whisper",
+          "raw": " Assessment colon new line sleep apnea period new paragraph continue therapy comma follow-up in six weeks period.\n",
+          "formatted": "Assessment:\nSleep apnea.\n\nContinue therapy, follow-up in six weeks.",
+          "elapsedMs": 374,
+          "durationSeconds": 7.55,
+          "wordErrors": 0,
+          "referenceWords": 10,
+          "critical": [
+            {
+              "value": "6",
+              "found": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "MicrosoftZiraDesktop-pressure",
+      "expected": "Continue CPAP at 5/15 centimeters of water residual AHI is 2.5",
+      "critical": [
+        "5/15",
+        "2.5"
+      ],
+      "spoken": "Continue C P A P at five over fifteen centimeters of water. Residual A H I is two point five.",
+      "voice": "Microsoft Zira Desktop",
+      "file": "MicrosoftZiraDesktop-pressure.wav",
+      "runs": [
+        {
+          "engine": "whisper",
+          "raw": " Continue CPAP at 5 over 15 centimeters of water. Residual AHI is 2.5.\n",
+          "formatted": "Continue CPAP at 5/15 centimeters of water Residual AHI is 2.5",
+          "elapsedMs": 365,
+          "durationSeconds": 7.83,
+          "wordErrors": 0,
+          "referenceWords": 11,
+          "critical": [
+            {
+              "value": "5/15",
+              "found": true
+            },
+            {
+              "value": "2.5",
+              "found": true
+            }
+          ]
+        },
+        {
+          "engine": "nemotron",
+          "raw": "continue cpap at five over fifteen centimeters of water residual ahi is two point five",
+          "formatted": "Continue CPAP at 5/15 centimeters of water residual AHI is 2.5",
+          "elapsedMs": 56,
+          "durationSeconds": 7.83,
+          "wordErrors": 0,
+          "referenceWords": 11,
+          "critical": [
+            {
+              "value": "5/15",
+              "found": true
+            },
+            {
+              "value": "2.5",
+              "found": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "MicrosoftZiraDesktop-bilevel",
+      "expected": "Change BiPAP to 16/8 the patient denies shortness of breath and chest pain",
+      "critical": [
+        "16/8",
+        "denies"
+      ],
+      "spoken": "Change BiPAP to sixteen over eight. The patient denies shortness of breath and chest pain.",
+      "voice": "Microsoft Zira Desktop",
+      "file": "MicrosoftZiraDesktop-bilevel.wav",
+      "runs": [
+        {
+          "engine": "nemotron",
+          "raw": "change by pap to sixteen over eight the patient denies shortness of breath and chest pain",
+          "formatted": "Change BiPAP to 16/8 the patient denies shortness of breath and chest pain",
+          "elapsedMs": 46,
+          "durationSeconds": 6.59,
+          "wordErrors": 0,
+          "referenceWords": 13,
+          "critical": [
+            {
+              "value": "16/8",
+              "found": true
+            },
+            {
+              "value": "denies",
+              "found": true
+            }
+          ]
+        },
+        {
+          "engine": "whisper",
+          "raw": " Change BiPAP to 16 over 8. The patient denies shortness of breath and chest pain.\n",
+          "formatted": "Change BiPAP to 16/8 The patient denies shortness of breath and chest pain",
+          "elapsedMs": 378,
+          "durationSeconds": 6.59,
+          "wordErrors": 0,
+          "referenceWords": 13,
+          "critical": [
+            {
+              "value": "16/8",
+              "found": true
+            },
+            {
+              "value": "denies",
+              "found": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "MicrosoftZiraDesktop-dose",
+      "expected": "Take 2.5 milligrams nightly do not increase to 25 milligrams",
+      "critical": [
+        "2.5",
+        "25",
+        "not"
+      ],
+      "spoken": "Take two point five milligrams nightly. Do not increase to twenty five milligrams.",
+      "voice": "Microsoft Zira Desktop",
+      "file": "MicrosoftZiraDesktop-dose.wav",
+      "runs": [
+        {
+          "engine": "whisper",
+          "raw": " Take 2.5 milligrams nightly. Do not increase to 25 milligrams.\n",
+          "formatted": "Take 2.5 milligrams nightly Do not increase to 25 milligrams",
+          "elapsedMs": 304,
+          "durationSeconds": 6.49,
+          "wordErrors": 0,
+          "referenceWords": 10,
+          "critical": [
+            {
+              "value": "2.5",
+              "found": true
+            },
+            {
+              "value": "25",
+              "found": true
+            },
+            {
+              "value": "not",
+              "found": true
+            }
+          ]
+        },
+        {
+          "engine": "nemotron",
+          "raw": "take two point five milligrams nightly do not increase to twenty five milligrams",
+          "formatted": "Take 2.5 milligrams nightly do not increase to twenty five milligrams",
+          "elapsedMs": 41,
+          "durationSeconds": 6.49,
+          "wordErrors": 0,
+          "referenceWords": 10,
+          "critical": [
+            {
+              "value": "2.5",
+              "found": true
+            },
+            {
+              "value": "25",
+              "found": true
+            },
+            {
+              "value": "not",
+              "found": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "MicrosoftZiraDesktop-sleep",
+      "expected": "Obstructive sleep apnea with excessive daytime sleepiness continue modafinil and review the polysomnography results",
+      "critical": [
+        "modafinil",
+        "polysomnography"
+      ],
+      "spoken": "Obstructive sleep apnea with excessive daytime sleepiness. Continue modafinil and review the polysomnography results.",
+      "voice": "Microsoft Zira Desktop",
+      "file": "MicrosoftZiraDesktop-sleep.wav",
+      "runs": [
+        {
+          "engine": "nemotron",
+          "raw": "obstructive sleep apnea with excessive daytime sleepiness continue modafinil and review the polysomnography results",
+          "formatted": "Obstructive sleep apnea with excessive daytime sleepiness continue modafinil and review the polysomnography results",
+          "elapsedMs": 79,
+          "durationSeconds": 8.38,
+          "wordErrors": 0,
+          "referenceWords": 14,
+          "critical": [
+            {
+              "value": "modafinil",
+              "found": true
+            },
+            {
+              "value": "polysomnography",
+              "found": true
+            }
+          ]
+        },
+        {
+          "engine": "whisper",
+          "raw": " Obstructive sleep apnea with excessive daytime sleepiness. Continue modafinil and review the polysomnography results.\n",
+          "formatted": "Obstructive sleep apnea with excessive daytime sleepiness Continue modafinil and review the polysomnography results",
+          "elapsedMs": 443,
+          "durationSeconds": 8.38,
+          "wordErrors": 0,
+          "referenceWords": 14,
+          "critical": [
+            {
+              "value": "modafinil",
+              "found": true
+            },
+            {
+              "value": "polysomnography",
+              "found": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "MicrosoftZiraDesktop-metrics",
+      "expected": "Usage greater than 4 hours is 93 percent mask leak is 12.6 liters per minute",
+      "critical": [
+        "93",
+        "12.6"
+      ],
+      "spoken": "Usage greater than four hours is ninety three percent. Mask leak is twelve point six liters per minute.",
+      "voice": "Microsoft Zira Desktop",
+      "file": "MicrosoftZiraDesktop-metrics.wav",
+      "runs": [
+        {
+          "engine": "whisper",
+          "raw": " Usage greater than four hours is 93%. Mask leak is 12.6 liters per minute.\n",
+          "formatted": "Usage greater than four hours is 93% Mask leak is 12.6 liters per minute",
+          "elapsedMs": 356,
+          "durationSeconds": 7.36,
+          "wordErrors": 0,
+          "referenceWords": 15,
+          "critical": [
+            {
+              "value": "93",
+              "found": true
+            },
+            {
+              "value": "12.6",
+              "found": true
+            }
+          ]
+        },
+        {
+          "engine": "nemotron",
+          "raw": "usage greater than four hours is ninety three percent mask leak is twelve point six liters per minute",
+          "formatted": "Usage greater than four hours is ninety three percent mask leak is 12.6 liters per minute",
+          "elapsedMs": 58,
+          "durationSeconds": 7.36,
+          "wordErrors": 0,
+          "referenceWords": 15,
+          "critical": [
+            {
+              "value": "93",
+              "found": true
+            },
+            {
+              "value": "12.6",
+              "found": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "MicrosoftZiraDesktop-commands",
+      "expected": "Assessment:\nSleep apnea.\n\nContinue therapy, follow up in 6 weeks.",
+      "critical": [
+        "6"
+      ],
+      "spoken": "Assessment colon new line sleep apnea period new paragraph continue therapy comma follow up in six weeks period",
+      "voice": "Microsoft Zira Desktop",
+      "file": "MicrosoftZiraDesktop-commands.wav",
+      "runs": [
+        {
+          "engine": "nemotron",
+          "raw": "assessment colon new line sleep apnea period new paragraph continue therapy follow up in six weeks period",
+          "formatted": "Assessment:\nSleep apnea.\n\nContinue therapy follow up in six weeks.",
+          "elapsedMs": 67,
+          "durationSeconds": 7.35,
+          "wordErrors": 0,
+          "referenceWords": 10,
+          "critical": [
+            {
+              "value": "6",
+              "found": true
+            }
+          ]
+        },
+        {
+          "engine": "whisper",
+          "raw": " Assessment colon new line sleep apnea period new paragraph continue therapy comma follow-up in six weeks period.\n",
+          "formatted": "Assessment:\nSleep apnea.\n\nContinue therapy, follow-up in six weeks.",
+          "elapsedMs": 398,
+          "durationSeconds": 7.35,
+          "wordErrors": 0,
+          "referenceWords": 10,
+          "critical": [
+            {
+              "value": "6",
+              "found": true
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -19,7 +19,7 @@ import {
   WEB_LIBRARY_MAX_BYTES,
 } from "../app/web-library-utils.mjs";
 
-const page = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
+const page = await readFile(new URL("../app/web-page.tsx", import.meta.url), "utf8");
 const pagesHtml = await readFile(
   new URL("../github-pages/index.html", import.meta.url),
   "utf8",

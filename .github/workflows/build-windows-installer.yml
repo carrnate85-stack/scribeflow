@@ -207,11 +207,22 @@ jobs:
             if ($version -ne $expectedVersion) {
               throw "Smoke installation reported unexpected version $version."
             }
-            $health = Invoke-RestMethod `
-              -Uri "http://127.0.0.1:3000/__health" `
-              -TimeoutSec 5
-            if ($health.ready -ne $true -or [string]$health.version -ne $version) {
-              throw "Smoke installation did not report healthy."
+            # The desktop installer does not start ScribeFlow with -NoLaunch,
+            # so check that the installed app is complete instead.
+            foreach ($required in @(
+              "dist\server\index.js",
+              "dist\client",
+              "scripts\launch-scribeflow.ps1",
+              "scripts\local-model-server.mjs",
+              "scripts\portable-web-server.mjs",
+              "runtime\node\node.exe"
+            )) {
+              if (-not (Test-Path -LiteralPath (Join-Path $installedRoot $required))) {
+                throw "Smoke installation is missing $required."
+              }
+            }
+            if (Test-Path -LiteralPath (Join-Path $installedRoot "dist\client\shared-library.json")) {
+              throw "Smoke installation contains the web edition's template library."
             }
 
             & (Join-Path $installedRoot "scripts\uninstall-scribeflow.ps1") `
