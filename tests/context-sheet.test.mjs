@@ -130,7 +130,7 @@ test("a context sheet fills every dot phrase without one section leaking into an
     pastSurgicalHistory: "Tonsils: Tonsillectomy 1994",
     socialHistory: "Marital status: Single\nEmployed",
     sleepQuestionnaire: [
-      "Sleep behaviors: Snoring; Apnea (i.e. lapses in breathing, periods of no breathing)", "Sleep history: Drowsy day",
+      "Sleep behaviors: Snoring; Apnea (i.e. lapses in breathing, periods of no breathing)", "Sleep history: Drowsy during the day",
       "Average bedtime: 09:00 PM", "Average hours slept: 4", "Takes naps: No",
       "Past sleep study: Yes; Study type: HST; Study date: 2020", "On PAP: No",
     ].join("\n"),
@@ -272,6 +272,20 @@ test("ticked social statuses read as plain statements instead of bare option nam
   assert.equal(fields.socialHistory, "Marital status: Single\nCaffeine use\nAlcohol use: 2 beers a week\nHistory of substance abuse treatment\nEmployed");
 });
 
+test("a ticked None is no medical problem, and minute answers are worded for the note", () => {
+  const none = sheet
+    .replace("**General Medical Problems:**\n- Name: Lungs\nDescription: Asthma\n", "**General Medical Problems:**\n- Name: Lungs\nDescription: Asthma\n- Name: None\nDescription: N/A\n")
+    .replace(/\*\*Specific Medical Problems:\*\*\n[\s\S]*?(?=\*\*Family Medical Conditions)/, "**Specific Medical Problems:**\n- Name: None\nDescription: N/A\nType: N/A\n")
+    .replace("Nap Duration Minutes: N/A", "Nap Duration Minutes: 60\nAverage Minutes To Doze: 5");
+  const { fields, missing } = parseContextSheet(none);
+  assert.equal(fields.pastMedicalHistory, "Lungs: Asthma");
+  assert.equal(fields.pastSurgicalHistory, "None reported");
+  assert.ok(!missing.includes("Past surgical history"));
+  assert.match(fields.sleepQuestionnaire, /Nap duration: 60 minutes\nAverage time to fall asleep: 5 minutes/);
+  const onlyNone = parseContextSheet(none.replace("- Name: Lungs\nDescription: Asthma\n- Name: None", "- Name: None")).fields;
+  assert.equal(onlyNone.pastMedicalHistory, "None reported");
+});
+
 test("on a sheet with several visits the newest answer wins, and the study and compliance sections fill .hst and .cpap", () => {
   const { fields, sections } = parseContextSheet(visits);
   // The follow-up Epworth replaces the intake one. Nothing is merged between the two forms.
@@ -290,7 +304,7 @@ test("on a sheet with several visits the newest answer wins, and the study and c
     "New symptoms since last visit: No", "Sleep status: Better", "Current sleep treatment: CPAP/BiPAP machine", "PAP nightly use: Yes",
     "PAP mask issues: Yes; Sore nose", "Average bedtime: 11:00 PM", "Average hours slept: 6",
     // Intake answers that are still the latest are labelled. "On PAP: No" is out of date and left out.
-    "Reported at intake:", "Sleep behaviors: Snoring; Apnea (i.e. lapses in breathing, periods of no breathing)", "Sleep history: Drowsy day",
+    "Reported at intake:", "Sleep behaviors: Snoring; Apnea (i.e. lapses in breathing, periods of no breathing)", "Sleep history: Drowsy during the day",
     "Takes naps: No", "Past sleep study: Yes; Study type: HST; Study date: 2020",
   ].join("\n"));
   assert.equal(fields.hst, [

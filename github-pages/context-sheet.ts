@@ -70,6 +70,16 @@ const sameQuestion: Record<string, string> = {
   "has pacemaker": "has pace maker", diagnoses: "active diagnoses", orders: "active orders",
 };
 const sleepAnswers = new Set(["average bedtime", "average rise time", "average hours slept", "average minutes to doze", "number of awakenings", "takes naps", "nap duration minutes", "naps per week"]);
+/** Answers the form names after a database column. The note words them as a person would. */
+const sleepAnswerText: Record<string, (value: string) => string> = {
+  "average minutes to doze": value => `Average time to fall asleep: ${value}${/^\d+(?:\.\d+)?$/.test(value) ? " minutes" : ""}`,
+  "nap duration minutes": value => `Nap duration: ${value}${/^\d+(?:\.\d+)?$/.test(value) ? " minutes" : ""}`,
+};
+/** Personal sleep history options the form prints by their internal names. */
+const sleepHistoryItems: Record<string, string> = { drowsyday: "Drowsy during the day" };
+/** A list entry that only says the patient has none, such as "- Name: None" with no description. */
+const noneItem = (item: Item) =>
+  /^(?:none|no)$/i.test(item.name.trim()) && item.details.every(([, value]) => blank(value));
 const essRatings: Record<string, number> = { none: 0, slight: 1, moderate: 2, high: 3 };
 
 const normalize = (text: string) => text.toLowerCase().replace(/\s+/g, " ").trim();
@@ -537,16 +547,25 @@ export function parseContextSheet(text: string, summarizeHst: (text: string) => 
         break;
       }
       case "has pace maker": case "has pacemaker": add("additional", blank(group.value) ? undefined : `Pacemaker: ${group.value}`); break;
-      case "general medical problems": case "past medical history": add("pastMedicalHistory", ...contentOf(group)); break;
+      case "general medical problems": case "past medical history": {
+        const entries = group.entries.filter(entry => !("item" in entry && noneItem(entry.item)));
+        if (entries.length < group.entries.length && !entries.length && blank(group.value)) reportedBlank.add("pastMedicalHistory");
+        else add("pastMedicalHistory", ...contentOf({ ...group, entries }));
+        break;
+      }
       case "past surgical history": add("pastSurgicalHistory", ...contentOf(group)); break;
-      case "specific medical problems":
+      case "specific medical problems": {
+        const listed = itemsOf(group);
+        // "None" ticked as the only problem means the patient reported no medical or surgical problems.
+        if (listed.length && listed.every(noneItem)) { reportedBlank.add("pastSurgicalHistory"); break; }
         for (const entry of group.entries) {
-          if (!("item" in entry)) continue;
+          if (!("item" in entry) || noneItem(entry.item)) continue;
           const type = entry.item.details.find(([name]) => /^type$/i.test(name))?.[1] ?? "";
           add(/surg/i.test(type) ? "pastSurgicalHistory" : "pastMedicalHistory", itemText(entry.item, /surg|medical/i.test(type) ? ["type"] : []));
         }
         add("pastMedicalHistory", ...group.entries.flatMap(entry => "item" in entry ? [] : contentOf({ ...group, value: undefined, entries: [entry] })));
         break;
+      }
       case "family medical conditions": case "family history": addOrBlank("familyHistory", group); break;
       case "marital status": add("socialHistory", blank(group.value) ? undefined : `Marital status: ${group.value}`); break;
       case "social statuses": case "social history": {
@@ -561,7 +580,7 @@ export function parseContextSheet(text: string, summarizeHst: (text: string) => 
         break;
       }
       case "personal sleep history": {
-        const reported = itemsOf(group).map(entry => /^[a-z]+[A-Z]/.test(entry.name) ? readable(entry.name) : itemText(entry)).filter(Boolean);
+        const reported = itemsOf(group).map(entry => sleepHistoryItems[entry.name.toLowerCase()] ?? (/^[a-z]+[A-Z]/.test(entry.name) ? readable(entry.name) : itemText(entry))).filter(Boolean);
         if (reported.length) add("sleepQuestionnaire", `Sleep history: ${reported.join("; ")}`);
         add("sleepQuestionnaire", ...group.entries.flatMap(entry => "item" in entry ? [] : contentOf({ ...group, value: undefined, entries: [entry] })));
         break;
@@ -596,7 +615,7 @@ export function parseContextSheet(text: string, summarizeHst: (text: string) => 
       case "sleep quality": add("plato", blank(group.value) ? undefined : `Sleep quality: ${group.value}`); break;
       case "plato score": add("plato", blank(group.value) ? undefined : `PLATO score: ${group.value}`); break;
       default: {
-        if (sleepAnswers.has(key)) { add("sleepQuestionnaire", blank(group.value) ? undefined : `${readable(group.label)}: ${group.value}`); break; }
+        if (sleepAnswers.has(key)) { add("sleepQuestionnaire", blank(group.value) ? undefined : sleepAnswerText[key]?.(group.value!) ?? `${readable(group.label)}: ${group.value}`); break; }
         // Nothing is discarded: unfamiliar answers and sections stay available under .additional.
         const content = contentOf(group);
         if (!content.length) break;
