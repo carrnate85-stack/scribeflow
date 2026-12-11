@@ -266,6 +266,12 @@ N/A
 
 ## Onboarding Forms`);
 
+test("ticked social statuses read as plain statements instead of bare option names", () => {
+  const statuses = "**Social Statuses:**\n- Name: caffeinate\nDescription: N/A\n- Name: alcohol\nDescription: 2 beers a week\n- Name: substance abuse treatment\nDescription: N/A\n- Name: employed\nDescription: N/A\n";
+  const { fields } = parseContextSheet(sheet.replace("**Social Statuses:**\n- Name: employed\nDescription: N/A\n", statuses));
+  assert.equal(fields.socialHistory, "Marital status: Single\nCaffeine use\nAlcohol use: 2 beers a week\nHistory of substance abuse treatment\nEmployed");
+});
+
 test("on a sheet with several visits the newest answer wins, and the study and compliance sections fill .hst and .cpap", () => {
   const { fields, sections } = parseContextSheet(visits);
   // The follow-up Epworth replaces the intake one. Nothing is merged between the two forms.

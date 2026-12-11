@@ -82,6 +82,14 @@ function readable(text: string) {
     : index === 0 ? word.charAt(0).toUpperCase() + word.slice(1).toLowerCase() : word.toLowerCase()).join(" ");
 }
 
+/** Social status options the intake form prints by their internal names. Unknown options are kept as written. */
+const socialStatuses: Record<string, string> = {
+  caffeinate: "Caffeine use", caffeine: "Caffeine use", alcohol: "Alcohol use", tobacco: "Tobacco use", smoke: "Tobacco use", smoking: "Tobacco use",
+  vape: "Vaping", vaping: "Vaping", marijuana: "Marijuana use", cannabis: "Marijuana use", drugs: "Recreational drug use", "recreational drugs": "Recreational drug use",
+  "substance abuse treatment": "History of substance abuse treatment",
+};
+const socialStatusText = (name: string) => socialStatuses[normalize(readable(name))] ?? name;
+
 function itemText(item: Item, omit: string[] = []) {
   const description = item.details.find(([key]) => /^description$/i.test(key))?.[1];
   const extras = item.details
@@ -541,9 +549,12 @@ export function parseContextSheet(text: string, summarizeHst: (text: string) => 
         break;
       case "family medical conditions": case "family history": addOrBlank("familyHistory", group); break;
       case "marital status": add("socialHistory", blank(group.value) ? undefined : `Marital status: ${group.value}`); break;
-      case "social statuses": case "social history":
-        add("socialHistory", ...contentOf(group).map(line => line.charAt(0).toUpperCase() + line.slice(1)));
+      case "social statuses": case "social history": {
+        // A status the patient ticked is printed as a bare option name, such as "caffeinate". The note states it plainly.
+        const entries = group.entries.map(entry => "item" in entry ? { item: { ...entry.item, name: socialStatusText(entry.item.name) } } : entry);
+        add("socialHistory", ...contentOf({ ...group, entries }).map(line => line.charAt(0).toUpperCase() + line.slice(1)));
         break;
+      }
       case "sleep behaviors": case "sleep behaviours": {
         const behaviors = contentOf(group);
         if (behaviors.length) add("sleepQuestionnaire", `Sleep behaviors: ${behaviors.join("; ")}`);
