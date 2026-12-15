@@ -79,3 +79,54 @@ export async function testLibrary(browser, url) {
     await context.close();
   }
 }
+
+export async function testKeylessTemplateEditing(browser, url) {
+  const context = await browser.newContext({ serviceWorkers: "block" });
+  const model = [deviceRecord("3")];
+  const site = new URL(url);
+  const writes = [];
+  try {
+    await context.route("**/*", async route => {
+      const req = route.request();
+      const dest = new URL(req.url());
+      if (req.method() === "GET" && dest.origin === site.origin) return route.continue();
+      if (dest.hostname !== "mantledb.sh") return route.abort();
+      const reply = (status, value) => route.fulfill({
+        status, json: value, headers: { "access-control-allow-origin": "*" },
+      });
+      if (req.method() !== "GET") {
+        writes.push(req.headers()["x-mantle-key"] || "");
+        return reply(503, {});
+      }
+      if (dest.pathname.startsWith("/v2/list/")) {
+        return reply(200, { entries: model.map(r => ({ path: "library-device-v2-" + r.deviceId, public_read: true })) });
+      }
+      const record = model.find(r => dest.pathname.endsWith(r.deviceId));
+      return record ? reply(200, record) : reply(404, {});
+    });
+    const page = await context.newPage();
+    await page.goto(url);
+    const cached = () => page.evaluate(() => JSON.parse(localStorage.getItem("scribe-templates-v1") || "[]"));
+    await page.waitForFunction(() => JSON.parse(localStorage.getItem("scribe-templates-v1") || "[]").some(t => t.id === "example-3"));
+    await page.getByRole("button", { name: "Templates", exact: true }).click();
+    await page.getByRole("button", { name: "Edit Template 3", exact: true }).click();
+    const draft = page.getByRole("textbox", { name: "Template text" });
+    await draft.fill("Keyless fictional draft");
+    await page.getByRole("button", { name: "Save changes", exact: true }).click();
+    assert.ok((await cached()).some(t => t.content === "Keyless fictional draft"), "Templates save without a sync key");
+    assert.equal(writes.length, 0, "Nothing is written online without a sync key");
+
+    await page.getByRole("button", { name: "Check", exact: true }).click();
+    await page.waitForTimeout(500);
+    assert.ok((await cached()).some(t => t.content === "Keyless fictional draft"), "A library check keeps browser edits");
+
+    await page.getByRole("button", { name: "Sync setup", exact: true }).click();
+    await page.getByLabel(/Sync key/).fill("fictional-key");
+    await page.getByRole("button", { name: "Turn on sync", exact: true }).click();
+    await page.waitForFunction(() => document.body.innerText.includes("Copy sync link"));
+    await page.waitForTimeout(1000);
+    assert.ok(writes.includes("fictional-key"), "Saving the sync key sends waiting browser edits");
+  } finally {
+    await context.close();
+  }
+}

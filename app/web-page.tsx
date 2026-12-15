@@ -609,6 +609,12 @@ function parseDockPosition(value: string | null): DockPosition | null {
   }
 }
 
+const SAVED_IN_BROWSER_STATUS = "Saved in this browser";
+const SAVED_IN_BROWSER_DETAIL =
+  "Saved in this browser · add the sync key to share with other computers";
+const NO_KEY_LIBRARY_STATUS =
+  "Editable here · add the sync key to share edits across computers";
+
 function parseStoredTemplates(value: string | null): Template[] | null {
   if (!value) return null;
   try {
@@ -3655,36 +3661,36 @@ export default function Home({ parseFollowUp, parseContextSheet }: { parseFollow
               needsLegacyImport
                 ? webLibraryOwnerKeyRef.current
                   ? "Importing an update from an older tab"
-                  : "Older-tab update waiting for owner access"
+                  : "Older-tab update saved in this browser"
                 : hasPending
                 ? "Browser changes waiting to sync"
                 : webLibraryOwnerKeyRef.current
                   ? "Saved everywhere"
-                  : "View only",
+                  : "Editable · saved in this browser",
             );
             setWritingToolsStorageStatus(
               needsLegacyImport
                 ? webLibraryOwnerKeyRef.current
                   ? "Importing an update from an older tab"
-                  : "Older-tab update waiting for owner access"
+                  : "Older-tab update saved in this browser"
                 : hasPending
                 ? "Browser changes waiting to sync"
                 : webLibraryOwnerKeyRef.current
                   ? "Saved everywhere"
-                  : "View only",
+                  : "Editable · saved in this browser",
             );
             setWebSharedLibraryStatus(
               needsLegacyImport
                 ? webLibraryOwnerKeyRef.current
                   ? "Preserving an update from an older ScribeFlow tab…"
-                  : "Older-tab update preserved · owner access needed"
+                  : "Older-tab update saved in this browser · add the sync key to share it"
                 : hasPending
                 ? "Browser changes preserved · retry sync"
                 : conflictCount > 0
                   ? "Competing edits preserved as conflict copies"
                   : webLibraryOwnerKeyRef.current
                     ? "Your library is current"
-                    : "View only · owner key required to edit",
+                    : NO_KEY_LIBRARY_STATUS,
             );
             if (showFeedback) {
               setToast(
@@ -3763,15 +3769,19 @@ export default function Home({ parseFollowUp, parseContextSheet }: { parseFollow
                 : "",
             );
             setTemplateStorageStatus(
-              needsMigration ? "Preparing safer cross-PC sync" : "View only",
+              needsMigration
+                ? "Preparing safer cross-PC sync"
+                : "Editable · saved in this browser",
             );
             setWritingToolsStorageStatus(
-              needsMigration ? "Preparing safer cross-PC sync" : "View only",
+              needsMigration
+                ? "Preparing safer cross-PC sync"
+                : "Editable · saved in this browser",
             );
             setWebSharedLibraryStatus(
               needsMigration
                 ? "Upgrading shared library safely…"
-                : "View only · owner key required to edit",
+                : NO_KEY_LIBRARY_STATUS,
             );
             if (showFeedback) {
               setToast(needsMigration ? "Preparing safer sync" : "Library loaded");
@@ -4949,10 +4959,7 @@ export default function Home({ parseFollowUp, parseContextSheet }: { parseFollow
       setToast("Open ScribeFlow in current Chrome or Edge to edit safely");
       return false;
     }
-    if (!webEdition || webLibraryOwnerKeyRef.current) return true;
-    setShowWebLibraryManager(true);
-    setToast("Owner access is required to edit reusable library fields");
-    return false;
+    return true;
   }
 
   function saveWebSharedLibrary(
@@ -4969,15 +4976,6 @@ export default function Home({ parseFollowUp, parseContextSheet }: { parseFollow
       quicktexts: nextQuicktexts,
       vocabulary: nextVocabulary,
     };
-    const ownerKey = webLibraryOwnerKeyRef.current;
-    if (!ownerKey) {
-      setTemplateStorageStatus("View only · owner key required");
-      setWritingToolsStorageStatus("View only · owner key required");
-      setWebSharedLibraryStatus("Owner key required to sync changes");
-      setShowWebLibraryManager(true);
-      setToast("Add the owner key before editing the shared library");
-      return;
-    }
     const lockManager = (
       navigator as Navigator & { locks?: { request?: unknown } }
     ).locks;
@@ -5019,6 +5017,12 @@ export default function Home({ parseFollowUp, parseContextSheet }: { parseFollow
       } catch {
         // The in-memory copy remains available for the immediate save attempt.
       }
+    }
+    if (!webLibraryOwnerKeyRef.current) {
+      setTemplateStorageStatus(SAVED_IN_BROWSER_STATUS);
+      setWritingToolsStorageStatus(SAVED_IN_BROWSER_STATUS);
+      setWebSharedLibraryStatus(SAVED_IN_BROWSER_DETAIL);
+      return;
     }
     if (
       utf8ByteLength(JSON.stringify(sharedPayload)) > WEB_LIBRARY_MAX_BYTES
@@ -6111,18 +6115,35 @@ export default function Home({ parseFollowUp, parseContextSheet }: { parseFollow
     setWebLibraryOwnerKey(ownerKey);
     setWebSharedLibraryStatus(
       webSharedLibraryDirtyRef.current
-        ? "Owner access saved · local changes ready to retry"
-        : "Owner access enabled",
+        ? "Sync key saved · sending your browser edits"
+        : "Sync on · edits save to every computer",
     );
-    setToast("Owner access saved only on this browser");
+    setToast("Sync key saved only on this browser");
+    if (webSharedLibraryDirtyRef.current) {
+      window.setTimeout(() => retryWebLibrarySave(), 0);
+    }
   }
 
   function forgetWebLibraryOwnerKey() {
     window.localStorage.removeItem(storageKeys.webLibraryOwnerKey);
     webLibraryOwnerKeyRef.current = "";
     setWebLibraryOwnerKey("");
-    setWebSharedLibraryStatus("View only · owner key required to edit");
-    setToast("Owner access removed from this browser");
+    setWebSharedLibraryStatus(NO_KEY_LIBRARY_STATUS);
+    setToast("Sync key removed from this browser");
+  }
+
+  function copyWebLibrarySyncLink() {
+    const ownerKey = webLibraryOwnerKeyRef.current;
+    if (!ownerKey) return;
+    const link = `${window.location.origin}${window.location.pathname}#mantle-key=${encodeURIComponent(ownerKey)}`;
+    void navigator.clipboard
+      .writeText(link)
+      .then(() =>
+        setToast(
+          "Sync link copied · open it once on your other computer, keep it private",
+        ),
+      )
+      .catch(() => setToast("Could not copy the sync link"));
   }
 
   function retryWebLibrarySave() {
@@ -6723,7 +6744,6 @@ export default function Home({ parseFollowUp, parseContextSheet }: { parseFollow
                     ? openTemplateForm()
                     : openVocabularyForm()
               }
-              disabled={webEdition && !webLibraryOwnerKey}
             >
               +
             </button>
@@ -6755,7 +6775,7 @@ export default function Home({ parseFollowUp, parseContextSheet }: { parseFollow
                   onClick={() => setShowWebLibraryManager(true)}
                   aria-haspopup="dialog"
                 >
-                  {webLibraryOwnerKey ? "Owner + backups" : "Owner setup"}
+                  {webLibraryOwnerKey ? "Sync + backups" : "Sync setup"}
                 </button>
               </div>
               <p className="web-shared-library-warning">
@@ -6831,7 +6851,6 @@ export default function Home({ parseFollowUp, parseContextSheet }: { parseFollow
                       type="button"
                       onClick={() => openQuicktextForm(item)}
                       aria-label={`Edit ${item.title}`}
-                      disabled={webEdition && !webLibraryOwnerKey}
                     >
                       Edit
                     </button>
@@ -6878,7 +6897,6 @@ export default function Home({ parseFollowUp, parseContextSheet }: { parseFollow
                       type="button"
                       onClick={() => openTemplateForm(template)}
                       aria-label={`Edit ${template.name}`}
-                      disabled={webEdition && !webLibraryOwnerKey}
                     >
                       Edit
                     </button>
@@ -6910,7 +6928,6 @@ export default function Home({ parseFollowUp, parseContextSheet }: { parseFollow
                       key={item.id}
                       onClick={() => openVocabularyForm(item)}
                       aria-label={`Edit vocabulary ${item.replacement}`}
-                      disabled={webEdition && !webLibraryOwnerKey}
                     >
                       <span className="vocabulary-heard">
                         Heard: <code>{item.heard}</code>
@@ -7652,7 +7669,7 @@ export default function Home({ parseFollowUp, parseContextSheet }: { parseFollow
             <div className="modal-heading">
               <div>
                 <p className="eyebrow">Reusable online fields</p>
-                <h2 id="web-library-manager-title">Library access & backups</h2>
+                <h2 id="web-library-manager-title">Library sync & backups</h2>
               </div>
               <button
                 type="button"
@@ -7673,7 +7690,7 @@ export default function Home({ parseFollowUp, parseContextSheet }: { parseFollow
               onSubmit={saveWebLibraryOwnerKey}
             >
               <label>
-                Mantle owner write key
+                Sync key (optional, shares edits across computers)
                 <input
                   name="ownerKey"
                   type="password"
@@ -7703,11 +7720,20 @@ export default function Home({ parseFollowUp, parseContextSheet }: { parseFollow
                     type="button"
                     onClick={forgetWebLibraryOwnerKey}
                   >
-                    Forget owner key
+                    Forget sync key
+                  </button>
+                )}
+                {webLibraryOwnerKey && (
+                  <button
+                    className="button subtle"
+                    type="button"
+                    onClick={copyWebLibrarySyncLink}
+                  >
+                    Copy sync link
                   </button>
                 )}
                 <button className="button primary" type="submit">
-                  {webLibraryOwnerKey ? "Replace owner key" : "Enable editing"}
+                  {webLibraryOwnerKey ? "Replace sync key" : "Turn on sync"}
                 </button>
               </div>
             </form>
@@ -7736,7 +7762,6 @@ export default function Home({ parseFollowUp, parseContextSheet }: { parseFollow
                         webLibraryImportRef.current?.click();
                       }
                     }}
-                    disabled={!webLibraryOwnerKey}
                   >
                     Import
                   </button>
@@ -7752,7 +7777,11 @@ export default function Home({ parseFollowUp, parseContextSheet }: { parseFollow
               </div>
               {webLibraryDirty && (
                 <div className="web-library-pending-save">
-                  <span>Unsynced browser changes are preserved.</span>
+                  <span>
+                    {webLibraryOwnerKey
+                      ? "Unsynced browser changes are preserved."
+                      : "Your edits are saved in this browser. Add the sync key to send them to your other computers."}
+                  </span>
                   <button
                     className="button primary"
                     type="button"
@@ -7776,7 +7805,6 @@ export default function Home({ parseFollowUp, parseContextSheet }: { parseFollow
                       <button
                         type="button"
                         onClick={() => restoreWebLibrarySnapshot(snapshot)}
-                        disabled={!webLibraryOwnerKey}
                       >
                         Restore
                       </button>

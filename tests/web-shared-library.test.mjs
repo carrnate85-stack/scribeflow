@@ -69,7 +69,9 @@ test("keeps Mantle owner keys local and sends them only with writes", () => {
   assert.doesNotMatch(page, /[?&](?:key|mantle-key)=\$?\{/);
   assert.match(page, /method: "POST"/);
   assert.match(page, /method: "PUT"/);
-  assert.match(page, /View only · owner key required to edit/);
+  assert.match(page, /Editable here · add the sync key to share edits across computers/);
+  assert.doesNotMatch(page, /Owner access is required to edit/);
+  assert.match(page, /Copy sync link/);
   assert.match(page, /Reusable library fields are stored online\. Never put PHI/);
 });
 
@@ -467,7 +469,7 @@ test("web sync preserves dirty copies and keeps ten local snapshots", () => {
   assert.match(page, /Newer browser changes are preserved/);
   assert.match(page, /setInterval\([\s\S]*?300_000/);
   assert.match(page, /Restore this reusable library snapshot\?/);
-  assert.match(page, /Library access & backups/);
+  assert.match(page, /Library sync & backups/);
 });
 
 test("web saves use isolated public device records and a same-browser lock", () => {

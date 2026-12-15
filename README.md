@@ -67,6 +67,12 @@ It lives side by side with the desktop app in this repository:
   `app/globals.css`, so changes to one edition do not affect the other.
 - `pnpm test:web` and `pnpm test:web:browser` check the web edition.
 
+In ScribeFlow Web, templates, Quicktext, and vocabulary can be created and edited
+right on the site with no key. Edits are saved in that browser. To share them
+with your other computers, open **Sync setup** once and paste the sync key; any
+browser edits waiting are sent immediately. **Copy sync link** in the same panel
+copies a private link that turns on sync on another computer in one click.
+
 In ScribeFlow Web, **Paste context sheet** imports a patient context sheet as
 text. It names the patient and fills every matching dot phrase in the open
 note. Besides the intake fields, the sheet fills `.pastsurgicalhistory`,
